@@ -3,6 +3,8 @@
 Owner: A04
 
 Labels: `Designed`, `Tested (host)`. Nothing is `Tested (QEMU)`: no MM code has run in the kernel yet.
+The host test results were independently replayed by A10; integration with the booting kernel is a
+Wave 2 task.
 Design: `docs/architecture/memory.md`. Report: `docs/reports/p3-host-A04.md`.
 
 | Feature | Status | Evidence |

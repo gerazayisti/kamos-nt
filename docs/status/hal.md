@@ -2,8 +2,9 @@
 
 Owner: A03
 
-Status words: Done = built and run under QEMU (observed by A03, not yet confirmed by A10);
-Open = not done. Evidence rows are in `docs/testing/evidence.md` (column "unverified" until A10 replays).
+Status words: Done = built and run under QEMU; Wave 1 results were independently replayed by A10.
+Open = not done. See `docs/testing/evidence.md` and the [Wave 1 gate](../reports/gate-wave1.md)
+for the scope and remaining reservations.
 
 | Feature | Status | Evidence |
 |---|---|---|
