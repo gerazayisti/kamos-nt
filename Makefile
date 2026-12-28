@@ -49,6 +49,14 @@ GRUB_DIR  ?= /usr/lib/grub/i386-pc
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 export SOURCE_DATE_EPOCH
 
+# Both debug and release test the PIC seam. Set this before expanding KCFLAGS.
+KAMOS_KTEST ?= 1
+ifneq ($(KAMOS_KTEST),0)
+ifneq ($(KAMOS_KTEST),1)
+$(error KAMOS_KTEST must be 0 or 1)
+endif
+endif
+
 # The compiler's own include directory also reaches the debug info; map it so that the image does
 # not depend on where the cross toolchain is installed.
 CROSS_ROOT := $(abspath $(dir $(shell command -v $(CC) 2>/dev/null))/..)
@@ -78,9 +86,6 @@ KERNEL_LIBGCC ?= 0
 # KERNEL_PLACEHOLDER=1 forces the placeholder kernel (a known, tiny kernel for testing the harness
 # and the QEMU profiles) even when kernel sources exist.
 KERNEL_PLACEHOLDER ?= 0
-# The current kernel is a test kernel: KAMOS_KTEST=1 keeps the HAL test seams. A later production
-# profile will pass KAMOS_KTEST=0 (Wave 1 gate reservation, A10 O10).
-KAMOS_KTEST ?= 1
 KUSE_PLACEHOLDER := $(if $(filter 1,$(KERNEL_PLACEHOLDER)),1,$(if $(strip $(KSRC_C) $(KSRC_ASM)),,1))
 ifeq ($(KUSE_PLACEHOLDER),1)
 # No kernel source (or the placeholder was requested): build the placeholder.
