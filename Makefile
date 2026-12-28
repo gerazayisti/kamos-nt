@@ -56,7 +56,7 @@ KPREFIXMAP := -ffile-prefix-map=$(CROSS_ROOT)=/cross
 KCFLAGS := -std=c11 -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
            -mno-red-zone -mcmodel=kernel -mgeneral-regs-only -fno-omit-frame-pointer \
            -Wall -Wextra -Werror -Wdate-time -ffile-prefix-map=$(SRCDIR)=. $(KPREFIXMAP) -Isdk/include \
-           -DKAMOS_DEBUG=$(KDEBUG)
+           -DKAMOS_DEBUG=$(KDEBUG) -DKAMOS_KTEST=$(KAMOS_KTEST)
 
 KERNEL := $(BUILD)/kernel.elf
 ISO    := $(BUILD)/kamos.iso
@@ -64,7 +64,7 @@ INITRD := $(BUILD)/initrd.tar
 
 # Kernel sources (ADR-0003, ADR-0002). Only .c and .asm are built; there is no .S. $(sort) orders
 # the lists by byte value, so the link order does not depend on the file system.
-KSRC_DIRS ?= boot arch/x86_64 hal ntoskrnl
+KSRC_DIRS ?= boot arch/x86_64 hal ntoskrnl tests/mm/kernel
 KSRC_C    := $(sort $(shell find $(KSRC_DIRS) -name '*.c' 2>/dev/null))
 KSRC_ASM  := $(sort $(shell find $(KSRC_DIRS) -name '*.asm' 2>/dev/null))
 KOPT      ?= $(KOPT_DEFAULT)
@@ -78,6 +78,9 @@ KERNEL_LIBGCC ?= 0
 # KERNEL_PLACEHOLDER=1 forces the placeholder kernel (a known, tiny kernel for testing the harness
 # and the QEMU profiles) even when kernel sources exist.
 KERNEL_PLACEHOLDER ?= 0
+# The current kernel is a test kernel: KAMOS_KTEST=1 keeps the HAL test seams. A later production
+# profile will pass KAMOS_KTEST=0 (Wave 1 gate reservation, A10 O10).
+KAMOS_KTEST ?= 1
 KUSE_PLACEHOLDER := $(if $(filter 1,$(KERNEL_PLACEHOLDER)),1,$(if $(strip $(KSRC_C) $(KSRC_ASM)),,1))
 ifeq ($(KUSE_PLACEHOLDER),1)
 # No kernel source (or the placeholder was requested): build the placeholder.

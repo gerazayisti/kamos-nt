@@ -237,8 +237,11 @@ void   HalpInitPic(void);
 USHORT HalpPicReadRegister(BOOLEAN Isr); /* OCW3 read: ISR if true, else IRR; master low byte */
 ULONG  HalpPicSpuriousCount(ULONG Line);
 /* Test seam: when set, the next IRQ 0 is handled but its EOI is withheld, leaving IRQ 0 in service.
+ * Present only when KAMOS_KTEST is 1.
  */
+#if defined(KAMOS_KTEST) && KAMOS_KTEST
 extern volatile BOOLEAN HalpTestHoldTimerEoi;
+#endif
 void           HalpInitTimer(void); /* programs the PIT, calibrates the TSC, returns with IF set */
 extern ULONG64 HalpLostTicks;
 extern ULONG64 HalpRateUpdates;            /* once-a-second re-measurements applied */

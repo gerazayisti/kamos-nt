@@ -6,8 +6,9 @@ object manager, a security reference monitor, an I/O manager and a PE image load
 It is not Windows, contains no Microsoft code, and makes no compatibility claim beyond what
 [`docs/compatibility/matrix/`](docs/compatibility/matrix/index.md) records with evidence.
 
-**Status:** Phase 0 (architecture and tooling). Nothing boots yet except a build placeholder.
-See [`docs/status/`](docs/status/README.md) and [`docs/roadmap.md`](docs/roadmap.md).
+**Status:** Wave 1 closed (boot, exceptions, host memory manager, CI). Wave 2 links the
+memory manager to the booting kernel. See [`docs/status/`](docs/status/README.md),
+[`docs/reports/gate-wave1.md`](docs/reports/gate-wave1.md) and [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Build
 

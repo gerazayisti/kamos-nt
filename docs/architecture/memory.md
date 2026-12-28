@@ -1,7 +1,8 @@
 # Memory manager (MM)
 
-Owner: A04. Status: frame allocator, page tables, address spaces and pool are `Tested (host)`;
-kernel stacks and the user-copy fixup are `Designed`. Nothing here is `Tested (QEMU)`.
+Owner: A04. Status: frame allocator, page tables, address spaces and pool are `Tested (host)`.
+Wave 2 adds the kernel bootstrap (`MmInitializeKernel`): adopt the boot CR3, build the direct
+map, start the pool. Kernel stacks and the user-copy fixup stay `Designed`.
 Sources: `ntoskrnl/mm/`, `arch/x86_64/mm/pte.h`. Tests: `tests/mm/host/`. Contract: `sdk/include/kamos/mm.h`
 and ADR-0005 (address-space layout).
 

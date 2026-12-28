@@ -2,9 +2,8 @@
 
 Owner: A04
 
-Labels: `Designed`, `Tested (host)`. Nothing is `Tested (QEMU)`: no MM code has run in the kernel yet.
-The host test results were independently replayed by A10; integration with the booting kernel is a
-Wave 2 task.
+Labels: `Designed`, `Tested (host)`. Wave 2 links the memory manager to the booting kernel
+(`MmInitializeKernel`). QEMU evidence is recorded as unverified until A10 replays it.
 Design: `docs/architecture/memory.md`. Report: `docs/reports/p3-host-A04.md`.
 
 | Feature | Status | Evidence |
@@ -19,7 +18,8 @@ Design: `docs/architecture/memory.md`. Report: `docs/reports/p3-host-A04.md`.
 | `MmCopyFromUser`, `MmCopyToUser` and the fault fixup | Designed | `memory.md` section 6; only the range check is host-tested. Needs A03's page-fault handler |
 | Large pages, demand paging, sections, copy-on-write, paged pool paging | Not started | out of scope for v0.1 |
 | SMP, TLB shootdown | Not started | single processor in v0.1 |
-| Behaviour on hardware or under QEMU (accessed/dirty bits, `invlpg`, real boot map, direct map bootstrap) | Not tested | waits for A03 (assumptions A-1 to A-5 in `inbox/A03.md`) |
+| Kernel bootstrap, real boot map, direct map, pool | Implemented | `ntoskrnl/mm/mm_init.c`, `tests/mm/kernel/test_mm.c`; QEMU run unverified until A10 |
+| Behaviour on hardware (accessed/dirty bits, `invlpg`, PCID) | Not tested | waits for M-HW |
 
 Known limits: small slab pages are not returned to the frame database; the free-list link in a freed
 block is not hardened.

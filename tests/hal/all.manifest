@@ -2,6 +2,7 @@
 exit 33
 line ^Kamos-NT kernel 0\.1\.0 \((debug|release)\) x86_64$
 line ^TSC [0-9]+ Hz \(calibrated on interrupt-driven PIT ticks\)$
+line ^MM ready frames=[0-9]+ free=[0-9]+$
 forbid KAMOS STOP
 forbid ASSERT FAILED
 forbid panic
@@ -73,3 +74,10 @@ require timer end
 # target for KVM and real hardware (milestone M-HW). The timer test prints t100ns/tsc_span/tick_span
 # on FAIL too, so a failed run always has the spans.
 ratio timer start end t100ns 1e-7 0.98 1.02
+
+# Wave 2: memory manager linked to the booting kernel. The oracle of each case is in the test
+# (direct-map write, independent CR3 walk, pool read-back).
+require mm frame_roundtrip
+require mm direct_map
+require mm pool_tag
+require mm translate_image
