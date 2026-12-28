@@ -220,3 +220,20 @@ the band, so the standalone PIT probe was not required.
 Pinned-compiler acceptance was not obtained. The founder's WSL2 paste at
 `0e25df1` remains unverified. The 1 % timer criterion stays open for KVM or
 hardware.
+
+## Wave 2 CI cancellations, 2026-12-28
+
+GitHub CI, not a local replay. Two jobs hit their 30-minute limit while
+`toolchain/install-deps.sh` was still downloading packages from
+`azure.archive.ubuntu.com`. The kernel steps never started. Other jobs on the
+same runs finished `install-deps` in about one minute and passed.
+
+| Run | Job | Commit | Observed result |
+|---|---|---|---|
+| [52351523182](https://github.com/gerazayisti/kamos-nt/actions/runs/52351523182) | Build and boot (max, debug) | `bbf57cf` | Cancelled at 18:29 UTC during `apt-get`, last package `mingw-w64-x86-64-dev` |
+| [52365631838](https://github.com/gerazayisti/kamos-nt/actions/runs/52365631838) | Kernel build rules (fixture) | `0427563` | Cancelled at 19:41 UTC during `apt-get`, last package `gcc-mingw-w64-x86-64-posix` |
+
+The follow-up keeps the kernel oracles unchanged. `install-deps.sh` retries
+apt up to three times and bounds each request. Jobs that install host packages
+now have 45 minutes, and the fixture job has 50, so a slow but live download
+can finish. A persistent apt failure still fails the job.
