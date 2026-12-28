@@ -46,8 +46,10 @@ static void CheckRelease(const void *Lock)
 
 void KeInitializeSpinLock(KSPIN_LOCK *Lock, ULONG Rank)
 {
-    if (Lock == NULL)
+    if (Lock == NULL) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, 0, 0, 0);
+        return;
+    }
     Lock->Next     = 0;
     Lock->Owner    = 0;
     Lock->Rank     = Rank;
@@ -80,8 +82,10 @@ void KeReleaseSpinLock(KSPIN_LOCK *Lock, KIRQL OldIrql)
 
 void KeInitializeMutex(KMUTEX *Mutex, ULONG Rank)
 {
-    if (Mutex == NULL)
+    if (Mutex == NULL) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, 0, 0, 0);
+        return;
+    }
     Mutex->Header.Type           = DispatcherMutex;
     Mutex->Header.Signaled       = 1;
     Mutex->Header.Reserved       = 0;
