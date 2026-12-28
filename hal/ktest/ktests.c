@@ -14,6 +14,7 @@
 
 #include "../../tests/framework/include/ktest.h"
 #include "ktest_internal.h"
+#include <kamos/ke.h>
 
 static char KtNote[120];
 
@@ -163,19 +164,29 @@ static void ScenarioAssert(void)
     KtScenarioFellThrough("assert");
 }
 
+static void ScenarioRankInversion(void)
+{
+    KSPIN_LOCK high, low;
+    KIRQL      first, second;
+
+    KeInitializeSpinLock(&high, LOCK_RANK_FRAME_DB);
+    KeInitializeSpinLock(&low, LOCK_RANK_POOL);
+    KeAcquireSpinLock(&high, &first);
+    KeAcquireSpinLock(&low, &second);
+    KeReleaseSpinLock(&low, second);
+    KeReleaseSpinLock(&high, first);
+    KtScenarioFellThrough("lock-rank");
+}
+
 static const struct {
     const char *Name;
     void (*Run)(void);
 } Scenarios[] = {
-    {"assert", ScenarioAssert},
-    {"pf-nofixup", KtScenarioPfNoFixup},
-    {"pf-offbyone", KtScenarioPfOffByOne},
-    {"pf-device", KtScenarioPfDevice},
-    {"fixup-nonpf", KtScenarioFixupNonPf},
-    {"df", KtScenarioDoubleFault},
-    {"irql-raise-down", KtScenarioRaiseDown},
-    {"irql-lower-up", KtScenarioLowerUp},
-    {"irql-lower-section", KtScenarioLowerInSection},
+    {"assert", ScenarioAssert},           {"lock-rank", ScenarioRankInversion},
+    {"pf-nofixup", KtScenarioPfNoFixup},  {"pf-offbyone", KtScenarioPfOffByOne},
+    {"pf-device", KtScenarioPfDevice},    {"fixup-nonpf", KtScenarioFixupNonPf},
+    {"df", KtScenarioDoubleFault},        {"irql-raise-down", KtScenarioRaiseDown},
+    {"irql-lower-up", KtScenarioLowerUp}, {"irql-lower-section", KtScenarioLowerInSection},
 };
 
 _Noreturn void KtMain(void)
