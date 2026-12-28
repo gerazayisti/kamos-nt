@@ -119,8 +119,7 @@ conclusions about calibration. Keep both thresholds and every failed log.
 
 Ubuntu 24.04 Linux cloud VM, **not WSL2**. QEMU 8.2.2 TCG, 512 MiB. Builds used
 host GCC 13.3 (`CROSS=`). The pinned cross compiler was not installed. These are
-not gate results. Timer band left at 0.98–1.02. Parent of the tested tree:
-`51f31ed`.
+not gate results. Timer band left at 0.98–1.02. Tested commit: `0e74612`.
 
 Isolated reproduction of the earlier CI failure, copy `/tmp/kamos-pic-repro` at
 `dbbe4f5` with only a forced tick inserted before the old M16 arming:
