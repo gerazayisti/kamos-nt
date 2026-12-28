@@ -76,3 +76,41 @@ was building concurrently. These are not gate results. Keep the timer band uncha
 | PIC seam | `make CROSS= KAMOS_DEBUG=1 all iso`, repeat with `0`; `make CROSS= BUILD=build/no-seam KAMOS_KTEST=0 all`; `nm` on each ELF | `70c9a0b` | `HalpTestHoldTimerEoi` present in debug and release, absent with the seam off | unverified |
 | Debug | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | `70c9a0b` | All 48 guest tests passed including 5 MM cases, exit 33; manifest FAIL: ratio 0.849834. Rank inversion PASS (expected assertion, exit 37) | unverified |
 | Release | `tests/hal/run-scenarios.sh release max all lock-rank` | `70c9a0b` | 47 passed including 5 MM cases, `dispatch from_timer_tick` failed, exit 35; manifest FAIL, ratio 0.867188. Rank inversion control PASS (exit 33) | unverified |
+| Debug | `tests/hal/run-scenarios.sh debug max all lock-rank` | `bbf57cf` | 48/48 including 5 MM cases, exit 33. Host manifest FAIL: 10.010139 s guest / 11.860401 s host = 0.843997. Rank inversion PASS (expected assertion, exit 37) | A10 clean worktree, diagnostic only |
+| Release | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | `bbf57cf` | 48/48 including 5 MM cases, exit 33. Host manifest FAIL: 10.002843 s guest / 12.199510 s host = 0.819938. Rank inversion control PASS (exit 33) | A10 clean worktree, diagnostic only |
+| [W2-O10](oracles-wave2.md) | `make CROSS= BUILD=build/no-seam-release KAMOS_DEBUG=0 KAMOS_KTEST=0 all`; `nm --defined-only` on both test images and this control | `2f453e9` (same kernel sources as `70c9a0b`) | Boot and MM symbols present in each image. Exact EOI symbol counts: 1 debug, 1 release, 0 release with switch off | unverified |
+| Bootstrap limit | `python3 tests/framework/ktest-run.py qemu --iso build/debug/kamos.iso --cpu qemu64 --mem 5G --timeout 35` | `70c9a0b` | Expected rejection observed: `BAD_BOOT_INFORMATION P1=0x4d0a P2=0x1c0000 P3=0x20 P4=0x0`, exit 37 before MM ready. Default success judge reports FAIL. This is not support for high RAM. | unverified |
+
+Only `all` and `lock-rank` were sampled across the four cells, not the complete
+scenario set. The two A10 runs used the same source tree for code, tests and
+build rules as `70c9a0b`; the intervening commit changed documentation only.
+The release/max failure was `HalpTickCount() > t0` in `DispatchFromTimerTick`;
+the test does not report how many PIT wraps it actually saw. This does not
+isolate a dispatch defect. Initial calibration reported 75/91 outlying windows
+on debug/qemu64 and 84/91 on release/max, not counts of lost interrupts.
+
+### Independent timer control (2026-12-28)
+
+On the same cloud VM with the cross build still active, the 512-byte raw disk
+timed out on Q35 without a serial line on either CPU (40 s, exit 124). With
+the same assembled boot sector padded to 16 MiB, both runs emitted both lines
+and exited 33, but failed the probe's 0.99–1.01 check. Commands from the repo
+root at `2f453e9` (probe sources unchanged at `db57033`):
+
+```sh
+probe=tests/framework/probes/timer-noise
+nasm -f bin -o build/probe-w2-padded.img "$probe/boot.asm"
+qemu-img resize -f raw build/probe-w2-padded.img 16M
+for cpu in qemu64 max; do
+    python3 tests/framework/ktest-run.py qemu --disk build/probe-w2-padded.img \
+        --machine q35 --cpu "$cpu" --extra=-nic --extra=none --timeout 35 \
+        --manifest "$probe/timer.manifest" --log "build/w2-padded-$cpu.log"
+done
+```
+
+For 1,000 ticks (nominal 10 s), the host saw 13.658720 s on qemu64
+(ratio 0.732133) and 13.294257 s on max (0.752205). One observation per CPU,
+unverified. The first run overlapped another QEMU process. The delay occurs
+without Kamos-NT; this does not establish the cause of the kernel failures.
+Repeat sequentially on an idle host with no concurrent build before drawing
+conclusions about calibration. Keep both thresholds and every failed log.
