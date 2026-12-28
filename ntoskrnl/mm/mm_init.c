@@ -13,9 +13,9 @@
 #include "mm_internal.h"
 #include "mm_kernel.h"
 
-extern ULONG KiBootMbiPhysical;
-extern char  __kernel_phys_start[];
-extern char  __kernel_phys_end[];
+extern char __kernel_phys_start[];
+extern char __kernel_phys_end[];
+extern char __data_start_phys[];
 
 static MM_FRAME_DB KernelFrames;
 static MM_CONTEXT  KernelMm;
@@ -49,21 +49,7 @@ static ULONG KernelMaxPhysicalBits(void)
     return bits;
 }
 
-static void KernelPoolRollback(MM_CONTEXT *Mm, ULONG_PTR Va, SIZE_T Done)
-{
-    SIZE_T i;
-
-    for (i = 0; i < Done; i++) {
-        PHYSICAL_ADDRESS pa   = 0;
-        ULONG_PTR        page = Va + (i << PAGE_SHIFT);
-
-        if (NT_SUCCESS(MiTranslate(&Mm->KernelSpace, page, &pa, NULL))) {
-            (void)MiUnmapPages(&Mm->KernelSpace, page, 1);
-            (void)MiDereferenceFrame(Mm->Frames, pa & ~(PHYSICAL_ADDRESS)(PAGE_SIZE - 1u),
-                                     MmFrameActive);
-        }
-    }
-}
+static void KernelPoolPutPages(void *Context, void *Virtual, SIZE_T Count);
 
 static NTSTATUS KernelPoolGetPages(void *Context, SIZE_T Count, void **Virtual)
 {
@@ -74,8 +60,9 @@ static NTSTATUS KernelPoolGetPages(void *Context, SIZE_T Count, void **Virtual)
     if (Count == 0 || Virtual == NULL) {
         return STATUS_INVALID_PARAMETER;
     }
-    if (PoolNext + (Count << PAGE_SHIFT) < PoolNext ||
-        PoolNext + (Count << PAGE_SHIFT) - 1u > MI_POOL_LAST) {
+    /* Growing the bootstrap pool takes the address-space mutex. */
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL ||
+        Count > ((MI_POOL_LAST + 1u - PoolNext) >> PAGE_SHIFT)) {
         return STATUS_NO_MEMORY;
     }
     va = PoolNext;
@@ -83,14 +70,14 @@ static NTSTATUS KernelPoolGetPages(void *Context, SIZE_T Count, void **Virtual)
         PHYSICAL_ADDRESS frame = 0;
         NTSTATUS         st    = MiAllocateFrame(mm->Frames, MmFrameActive, true, &frame);
         if (!NT_SUCCESS(st)) {
-            KernelPoolRollback(mm, va, i);
+            KernelPoolPutPages(mm, (void *)va, i);
             return st;
         }
         st = MiMapPages(&mm->KernelSpace, va + (i << PAGE_SHIFT), frame, 1,
                         MM_PROT_READ | MM_PROT_WRITE);
         if (!NT_SUCCESS(st)) {
             (void)MiDereferenceFrame(mm->Frames, frame, MmFrameActive);
-            KernelPoolRollback(mm, va, i);
+            KernelPoolPutPages(mm, (void *)va, i);
             return st;
         }
     }
@@ -118,30 +105,27 @@ static void KernelPoolPutPages(void *Context, void *Virtual, SIZE_T Count)
         (void)MiDereferenceFrame(mm->Frames, pa & ~(PHYSICAL_ADDRESS)(PAGE_SIZE - 1u),
                                  MmFrameActive);
     }
+    if (va + (Count << PAGE_SHIFT) == PoolNext)
+        PoolNext = va;
 }
 
-void MmInitializeKernel(void)
+void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize)
 {
-    const MM_HW_OPS        *hw   = MmKernelHwOps();
-    const BOOT_INFORMATION *boot = HalGetBootInformation();
-    MM_RESERVED_RANGE       extra[2];
-    ULONG                   extraCount = 0;
+    const MM_HW_OPS        *hw         = MmKernelHwOps();
+    const BOOT_INFORMATION *boot       = HalGetBootInformation();
     ULONG64                 imageStart = (ULONG64)(uintptr_t)__kernel_phys_start;
     ULONG64                 imageEnd   = (ULONG64)(uintptr_t)__kernel_phys_end;
-    PHYSICAL_ADDRESS        root;
-    MM_PAGE_PROVIDER        provider;
-    NTSTATUS                st;
+    MM_RESERVED_RANGE       extra[] = {{imageStart, imageEnd - imageStart}, {MbiPhysical, MbiSize}};
+    MM_PFN_RANGE readOnly = {imageStart >> PAGE_SHIFT, (uintptr_t)__data_start_phys >> PAGE_SHIFT};
+    PHYSICAL_ADDRESS root;
+    MM_PAGE_PROVIDER provider;
+    NTSTATUS         st;
 
-    extra[extraCount].Base   = imageStart;
-    extra[extraCount].Length = imageEnd - imageStart;
-    extraCount++;
-    if ((ULONG64)KiBootMbiPhysical < imageStart || (ULONG64)KiBootMbiPhysical >= imageEnd) {
-        extra[extraCount].Base   = KiBootMbiPhysical;
-        extra[extraCount].Length = HALP_BOOTINFO_MAX_SIZE;
-        extraCount++;
-    }
-
-    MiBootAllocatorInit(&KernelFrames, hw, boot, extra, extraCount);
+    MiBootAllocatorInit(&KernelFrames, hw, boot, extra, KAMOS_ARRAY_SIZE(extra));
+    /* The boot allocator selects the highest usable range. Only the low 4 GiB
+     * are reachable before the direct map exists. Do not silently drop RAM. */
+    if (KernelFrames.FrameCount > (UINT64_C(1) << (32 - PAGE_SHIFT)))
+        MI_BOOT_STOP(MM_BOOT_TOO_MANY_FRAMES, KernelFrames.FrameCount, 32, 0);
     MiFrameDbInit(&KernelFrames);
     MiContextInit(&KernelMm, hw, &KernelFrames, KernelMaxPhysicalBits());
 
@@ -153,11 +137,14 @@ void MmInitializeKernel(void)
     KernelMm.Current = &KernelMm.KernelSpace;
     hw->SetCurrentRoot(hw->Context, KernelMm.KernelSpace.Root);
 
-    st = MiBuildDirectMap(&KernelMm.KernelSpace, boot);
+    st = MiBuildDirectMap(&KernelMm.KernelSpace, boot, readOnly);
     if (!NT_SUCCESS(st)) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)st, 1, 0, 0);
     }
     MmKernelEnableDirectMap();
+    KernelFrames.Pfn    = hw->PhysicalToPointer(hw->Context, KernelFrames.DbPhysical,
+                                                KernelFrames.DbPages << PAGE_SHIFT);
+    KernelFrames.Bitmap = (ULONG64 *)(void *)(KernelFrames.Pfn + KernelFrames.FrameCount);
 
     provider.Context  = &KernelMm;
     provider.GetPages = KernelPoolGetPages;

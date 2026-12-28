@@ -7,6 +7,8 @@
 #ifndef KAMOS_NTOSKRNL_MM_KERNEL_H
 #define KAMOS_NTOSKRNL_MM_KERNEL_H
 
-void MmInitializeKernel(void);
+#include <kamos/types.h>
+
+void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize);
 
 #endif /* KAMOS_NTOSKRNL_MM_KERNEL_H */

@@ -388,7 +388,8 @@ NTSTATUS MiTranslate(const ADDRESS_SPACE *Space, ULONG_PTR Virtual, PHYSICAL_ADD
     return STATUS_SUCCESS;
 }
 
-NTSTATUS MiBuildDirectMap(ADDRESS_SPACE *Kernel, const BOOT_INFORMATION *Boot)
+NTSTATUS MiBuildDirectMap(ADDRESS_SPACE *Kernel, const BOOT_INFORMATION *Boot,
+                          MM_PFN_RANGE ReadOnly)
 {
     for (ULONG i = 0; i < Boot->RegionCount; i++) {
         const BOOT_MEMORY_REGION *r = &Boot->Regions[i];
@@ -399,12 +400,23 @@ NTSTATUS MiBuildDirectMap(ADDRESS_SPACE *Kernel, const BOOT_INFORMATION *Boot)
         ULONG64 limit = (MI_DIRECT_MAP_LAST - MI_DIRECT_MAP_BASE + 1u) >> PAGE_SHIFT;
         if (end > limit)
             end = limit;
-        if (first >= end)
-            continue;
-        NTSTATUS st = MiMapPages(Kernel, MI_DIRECT_MAP_BASE + (first << PAGE_SHIFT),
-                                 first << PAGE_SHIFT, end - first, MM_PROT_READ | MM_PROT_WRITE);
-        if (!NT_SUCCESS(st))
-            return st;
+        while (first < end) {
+            ULONG64 next = end;
+            ULONG   prot = MM_PROT_READ | MM_PROT_WRITE;
+            if (first < ReadOnly.First) {
+                if (ReadOnly.First < next)
+                    next = ReadOnly.First;
+            } else if (first < ReadOnly.End) {
+                prot = MM_PROT_READ;
+                if (ReadOnly.End < next)
+                    next = ReadOnly.End;
+            }
+            PHYSICAL_ADDRESS pa = first << PAGE_SHIFT;
+            NTSTATUS st = MiMapPages(Kernel, MI_DIRECT_MAP_BASE + pa, pa, next - first, prot);
+            if (!NT_SUCCESS(st))
+                return st;
+            first = next;
+        }
     }
     return STATUS_SUCCESS;
 }

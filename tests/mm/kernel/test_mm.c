@@ -16,6 +16,8 @@
 extern char __kernel_phys_start[];
 extern char __kernel_phys_end[];
 extern char __text_start[];
+extern char __rodata_start[];
+extern char KiPml4[];
 
 static const ULONG64 *TablePtr(ULONG64 Phys)
 {
@@ -48,8 +50,9 @@ static WALK Walk(ULONG64 Va)
         w.Writable  = w.Writable && ((e & 2) != 0);
         w.NoExecute = w.NoExecute || ((e >> 63) != 0);
         if ((shift == 30 || shift == 21) && (e & 0x80) != 0) {
-            w.Physical = (e & 0x000FFFFFFFFFF000ull) | (Va & ((1ull << shift) - 1ull));
-            w.Present  = true;
+            ULONG64 offsetMask = (1ull << shift) - 1ull;
+            w.Physical         = (e & 0x000FFFFFFFFFF000ull & ~offsetMask) | (Va & offsetMask);
+            w.Present          = true;
             return w;
         }
         table = e & 0x000FFFFFFFFFF000ull;
@@ -94,24 +97,48 @@ static void DirectMapWalk(void)
 
 static void PoolTag(void)
 {
-    ULONG *block = MmAllocatePool(NonPagedPool, 64, 0x74736554u); /* 'Test' */
+    volatile ULONG *block = MmAllocatePool(NonPagedPool, 64, 0x74736554u); /* 'Test' */
 
     KTX_REQUIRE(block != NULL);
     block[0] = 0xA5A5A5A5u;
     block[1] = 0x5A5A5A5Au;
     KTX_CHECK_EQ(block[0], 0xA5A5A5A5u);
     KTX_CHECK_EQ(block[1], 0x5A5A5A5Au);
-    MmFreePool(block, 0x74736554u);
+    MmFreePool((void *)block, 0x74736554u);
 }
 
 static void TranslateImage(void)
 {
-    ULONG64          va = (ULONG64)(uintptr_t)__text_start;
-    PHYSICAL_ADDRESS pa = MmVirtualToPhysical((const void *)(ULONG_PTR)va);
-    WALK             w  = Walk(va);
+    const char *sections[] = {__text_start, __rodata_start};
+    KTX_CHECK_EQ(ArchReadCr3() & 0x000FFFFFFFFFF000ull, (ULONG_PTR)KiPml4 - KERNEL_VMA);
+    for (unsigned i = 0; i < KAMOS_ARRAY_SIZE(sections); i++) {
+        ULONG64 va    = (ULONG_PTR)sections[i];
+        ULONG64 pa    = va - KERNEL_VMA;
+        WALK    alias = Walk(DIRECT_MAP_BASE + pa);
+        KTX_CHECK_EQ(MmVirtualToPhysical(sections[i]), pa);
+        KTX_CHECK(alias.Present && !alias.Writable && alias.NoExecute);
+        KTX_CHECK_EQ(alias.Physical, pa);
+    }
+}
 
-    KTX_CHECK(w.Present);
-    KTX_CHECK_EQ(pa, w.Physical & ~0xFFFull);
+static void LiveMapping(void)
+{
+    PHYSICAL_ADDRESS page;
+    void *va = (void *)0xFFFFA0FFFFFFF000ull; /* Last pool page, away from boot allocations. */
+    KTX_REQUIRE_EQ(MmAllocatePhysicalPage(&page), STATUS_SUCCESS);
+    KTX_REQUIRE_EQ(MmMapPages(va, page, 1, MM_PROT_READ | MM_PROT_WRITE), STATUS_SUCCESS);
+    WALK w = Walk((ULONG_PTR)va);
+    KTX_CHECK(w.Present && w.Writable && w.NoExecute);
+    KTX_CHECK_EQ(w.Physical, page);
+    *(volatile ULONG *)va = 0xABCD1234u;
+    KTX_CHECK_EQ(*(volatile ULONG *)(DIRECT_MAP_BASE + page), 0xABCD1234u);
+    KTX_REQUIRE_EQ(MmProtectPages(va, 1, MM_PROT_READ), STATUS_SUCCESS);
+    w = Walk((ULONG_PTR)va);
+    KTX_CHECK(w.Present && !w.Writable && w.NoExecute);
+    KTX_REQUIRE_EQ(MmUnmapPages(va, 1), STATUS_SUCCESS);
+    KTX_CHECK(!Walk((ULONG_PTR)va).Present);
+    MmFreePhysicalPage(page);
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
 }
 
 const KTX_CASE KtMmCases[] = {
@@ -119,5 +146,6 @@ const KTX_CASE KtMmCases[] = {
     {"mm", "direct_map", DirectMapWalk},
     {"mm", "pool_tag", PoolTag},
     {"mm", "translate_image", TranslateImage},
+    {"mm", "live_mapping", LiveMapping},
 };
 const size_t KtMmCaseCount = KAMOS_ARRAY_SIZE(KtMmCases);

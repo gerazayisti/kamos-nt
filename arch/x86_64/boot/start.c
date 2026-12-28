@@ -46,13 +46,16 @@ _Noreturn void KiStartKernel(ULONG MultibootMagic, ULONG MbiPhysical)
      * ArchFinishBootMappings removes the alias.
      */
     HalInitializeBootInformation(MultibootMagic, MbiPhysical);
+    /* The validated Multiboot2 total_size may disappear with the identity alias. */
+    ULONG mbiSize;
+    memcpy(&mbiSize, (const void *)(uintptr_t)MbiPhysical, sizeof mbiSize);
     ArchFinishBootMappings();
     (void)ArchInitCpuFeatures();
     HalpInitPic();
     HalpInitTimer(); /* leaves interrupts enabled at PASSIVE_LEVEL */
     kprintf("TSC %lu Hz (calibrated on interrupt-driven PIT ticks)\n", (unsigned long)HalpTscHz());
     kprintf("calibration: %lu outlier window(s) of 91 ignored\n", (unsigned long)HalpLostTicks);
-    MmInitializeKernel();
+    MmInitializeKernel(MbiPhysical, mbiSize);
 
     KtMain();
 }
