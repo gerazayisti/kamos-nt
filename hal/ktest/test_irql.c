@@ -295,6 +295,7 @@ static void PicSpurious7(void)
     KTX_CHECK_EQ(FlagIf(), ARCH_RFLAGS_IF);
 }
 
+#if KAMOS_KTEST
 /*
  * M16: with IRQ 0 in service, a spurious IRQ 7 must not get an EOI. A non-specific EOI would clear
  * the highest ISR bit, which is IRQ 0's. The seam withholds the EOI of the next timer tick so the
@@ -322,6 +323,7 @@ static void PicSpuriousKeepsLineInService(void)
     KTX_CHECK_EQ(isrAfter, isrHeld); /* the spurious interrupt did not clear IRQ 0 */
     KtNoteHex("isr", isrHeld);
 }
+#endif
 
 static void PicSpurious15(void)
 {
@@ -418,7 +420,9 @@ static void TimerEnd(void)
 
 const KTX_CASE KtIrqlCases[] = {
     {"pic", "spurious7", PicSpurious7},
+#if KAMOS_KTEST
     {"pic", "spurious7_irq0_in_service", PicSpuriousKeepsLineInService},
+#endif
     {"pic", "spurious15", PicSpurious15},
     {"pic", "connect_errors", PicConnectErrors},
     {"irql", "if_per_level", IrqlInterruptFlagPerLevel},
