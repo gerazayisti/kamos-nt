@@ -9,4 +9,4 @@ sudo apt-get update
 sudo apt-get install -y \
     build-essential bison flex libgmp3-dev libmpc-dev libmpfr-dev texinfo curl xz-utils \
     nasm qemu-system-x86 ovmf xorriso mtools grub-pc-bin grub-common gdb git cmake python3 \
-    clang lld llvm clang-format clang-tidy cppcheck gcc-mingw-w64-x86-64
+    clang libclang-rt-18-dev lld llvm clang-format clang-tidy cppcheck gcc-mingw-w64-x86-64
