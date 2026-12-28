@@ -57,6 +57,6 @@ Each agent updates only its own rows. Blocked work stays blocked here; nobody wo
 | W2-03 | UP spinlocks and mutexes for the MM seam | A05 | Implemented on the same branch, awaiting review | | `ntoskrnl/ke/ke_lock.c` |
 | W2-04 | Link the memory manager to the booting kernel | A04, A03 | Implemented on the same branch, awaiting A10 replay | | `ntoskrnl/mm/mm_init.c`, `arch/x86_64/mm/mm_hw_kernel.c` |
 | W2-05 | Replay the Linux diagnostics with the pinned compiler and on WSL2 | A10, A02 | Host-GCC diagnostics: 5 MM cases and `lock-rank` passed on all 4 cells; pinned compiler and WSL2 replay pending | Timer ratio outside 0.98–1.02 on all four; `dispatch from_timer_tick` failed on release/max | [Wave 2 observations](../testing/evidence.md#wave-2-diagnostic-runs-2026-12-28), [checks](../testing/oracles-wave2.md) |
-| W2-06 | Stabilize IRQ0 hold and diagnose tick delivery | A03 | Proposed | A01 review | [Method](methodology/W2-A03.md) |
-| W2-07 | Check live protection and removal with fault probes | A04, A03 | Proposed | A01 review | [Method](methodology/W2-A04.md) |
-| W2-08 | Verify valid nested locks and deferred dispatch | A05, A03 | Proposed | A01 review | [Method](methodology/W2-A05.md) |
+| W2-06 | Stabilize IRQ0 hold and diagnose tick delivery | A03 | Methodology accepted (A01, 2026-12-28, `dbbe4f5`): test-only, preserve M16, W2-O10 and O4/O8 | | [Method](methodology/W2-A03.md) |
+| W2-07 | Check live protection and removal with fault probes | A04, A03 | Methodology accepted (A01, 2026-12-28, `dbbe4f5`): active UP root, exact EXPECT fixups and cleanup only | | [Method](methodology/W2-A04.md) |
+| W2-08 | Verify valid nested locks and deferred dispatch | A05, A03 | Methodology accepted (A01, 2026-12-28, `dbbe4f5`): saved and restored levels, IF, deferred dispatch and inversion control; no scheduler | | [Method](methodology/W2-A05.md) |
