@@ -114,3 +114,34 @@ unverified. The first run overlapped another QEMU process. The delay occurs
 without Kamos-NT; this does not establish the cause of the kernel failures.
 Repeat sequentially on an idle host with no concurrent build before drawing
 conclusions about calibration. Keep both thresholds and every failed log.
+
+## Wave 2 W2-06 to W2-08, 2026-12-28
+
+Ubuntu 24.04 Linux cloud VM, **not WSL2**. QEMU 8.2.2 TCG, 512 MiB. Builds used
+host GCC 13.3 (`CROSS=`). The pinned cross compiler was not installed. These are
+not gate results. Timer band left at 0.98–1.02. Parent of the tested tree:
+`51f31ed`.
+
+Isolated reproduction of the earlier CI failure, copy `/tmp/kamos-pic-repro` at
+`dbbe4f5` with only a forced tick inserted before the old M16 arming:
+`make CROSS= KAMOS_DEBUG=1 iso` then
+`KT_TIMEOUT=12 tests/hal/run-scenarios.sh debug max all`. Observed:
+`pic spurious7_irq0_in_service FAIL test_irql.c:325 (isrHeld & 1) != 0`, then
+`irql control_tick_at_passive` and `irql device_holds_tick`, QEMU exit 124.
+The copy lacked the later MM cases, so the manifest also reported those names
+missing. This confirms the pre-arm EOI race; it is not a result of the fix.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Host logic | `make CROSS= test-host` | PASS: 9 programs on GCC 13.3 and Clang 18.1 with ASan/UBSan, 25 parser fixtures. Freestanding header check skipped (no pinned compiler) | unverified |
+| Debug / qemu64 | `make CROSS= KAMOS_DEBUG=1 iso` then `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | 50/50 guest tests, exit 33. M16 `isr=0x1 wraps=3`. `ke nested_spinlocks` and `mm live_faults` PASS. Ratio 0.999628. Rank inversion PASS, exit 37 | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.996958. Rank inversion PASS, exit 37 | unverified |
+| Release / qemu64 | `make CROSS= KAMOS_DEBUG=0 iso` then `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.999440. Rank inversion control PASS, exit 33 | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.999821. Rank inversion control PASS, exit 33 | unverified |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) | `make CROSS= BUILD=build/no-seam KAMOS_DEBUG=0 KAMOS_KTEST=0 all`; `nm --defined-only` | `MmInitializeKernel` and `KiPml4` present in debug, release and no-seam. `HalpTestHoldTimerEoi` count 1, 1, 0 | unverified |
+| Static analysis | `tools/ci/static-analysis.sh` | PASS, 41 files | unverified |
+| Forced tick before the fixed M16 sample | Scratch copy of the fixed `test_irql.c` on `51f31ed`, diagnostic tick wait inserted before `ArchIrqSave`, `debug max all` | M16 PASS `isr=0x1 wraps=3`; `control_tick_at_passive` and `device_holds_tick` PASS. Guest count 49 because that scratch tree did not include `mm live_faults` | unverified |
+
+The four-cell `all` and `lock-rank` runs were sequential on an otherwise idle
+host. The paused cross-compiler build was not resumed. Full scenario set,
+pinned compiler and WSL2 replay remain open.

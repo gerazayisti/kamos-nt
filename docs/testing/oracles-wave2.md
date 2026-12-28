@@ -35,10 +35,19 @@ once with `qemu64` and once with `max`. No scenario argument means **all** manif
 Archive `build/<profile>/scenario-*` before repeating a run: the same CPU and
 profile reuse filenames. `all lock-rank` is a useful subset, not the full run.
 
-- Require the `MM ready` line and all five `mm` cases in the `all` manifest.
+- Require the `MM ready` line and all six `mm` cases in the `all` manifest.
   `translate_image` checks the original boot root and read-only NX aliases.
   `live_mapping` writes through a new mapping, reads via the direct map and walks
-  CR3 after protection and removal. These are not tests of replacing the boot root.
+  CR3 after protection and removal. `live_faults` then requires a refused write
+  (`#PF` error `0x3`) and a refused read after unmap (`#PF` error `0x0`) at
+  `0xffffa0ffffffe000`, with the original data unchanged. These are not tests of
+  replacing the boot root.
+- Require `pic spurious7_irq0_in_service`: ISR0 set before the spurious IRQ,
+  unchanged across it, and clear after cleanup, then a later tick.
+- Require `ke nested_spinlocks`: saved levels `PASSIVE` then `DISPATCH`, current
+  level `DISPATCH` after each acquire and after releasing rank 70, `PASSIVE`
+  after releasing rank 60, IF still set, and a pending dispatch only on the outer
+  release.
 - The `lock-rank` boot must give an assertion from `ke_lock.c` and QEMU exit 37
   in debug; the release control must reach `scenario fell_through` and exit 33.
 - For `all`, require QEMU exit 33 **and** a passing host verdict. `make test`
