@@ -144,3 +144,18 @@ missing. This confirms the pre-arm EOI race; it is not a result of the fix.
 The four-cell `all` and `lock-rank` runs were sequential on an otherwise idle
 host. The paused cross-compiler build was not resumed. Full scenario set,
 pinned compiler and WSL2 replay remain open.
+
+### M16 cleanup uses the ISR read after the spurious IRQ
+
+A03 asked that the withheld EOI be sent only if IRQ0 is still in service after
+`int $0x27`. The working tree after `5f8854c` was rebuilt with host GCC and
+replayed. Failed logs of the release/qemu64 timer verdict were copied aside
+before any later command reused those filenames.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Debug / qemu64 | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.999669. Rank inversion PASS, exit 37 | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.999314. Rank inversion PASS, exit 37 | unverified |
+| Release / qemu64 | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | Guest 50/50, exit 33. M16, `ke nested_spinlocks` and `mm live_faults` PASS. Host manifest FAIL: guest 10.004030 s / host 10.472132 s = 0.955300. Rank inversion control PASS, exit 33. Calibration ignored 33 of 91 windows | unverified |
+| Independent PIT probe after that failure | padded `timer-noise` boot sector, qemu64, same Q35/TCG | Probe PASS: guest 10.000000 s / host 10.020335 s = 0.997971 against its own 0.99–1.01 band. This does not erase the kernel ratio failure | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.991448. Rank inversion control PASS, exit 33 | unverified |
