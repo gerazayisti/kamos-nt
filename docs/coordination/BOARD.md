@@ -60,3 +60,14 @@ Each agent updates only its own rows. Blocked work stays blocked here; nobody wo
 | W2-06 | Stabilize IRQ0 hold and diagnose tick delivery | A03 | Implemented on `cursor/wave2-linux-tests-c354`. Founder reported WSL2 `all` PASS on all 4 cells at `0e25df1`, which requires M16. Awaiting A10 | A10 replay; full scenario set | [Method](methodology/W2-A03.md), [WSL2 report](../testing/evidence.md#wave-2-wsl2-replay-reported-by-the-founder-2026-12-28) |
 | W2-07 | Check live protection and removal with fault probes | A04, A03 | Implemented on the same branch. Founder reported WSL2 `all` PASS on all 4 cells at `0e25df1`, which requires `mm live_faults`. Awaiting A10 | A10 replay; full scenario set | [Method](methodology/W2-A04.md), [WSL2 report](../testing/evidence.md#wave-2-wsl2-replay-reported-by-the-founder-2026-12-28) |
 | W2-08 | Verify valid nested locks and deferred dispatch | A05, A03 | Implemented on the same branch. Founder reported WSL2 `all` and `lock-rank` PASS on all 4 cells at `0e25df1`. Awaiting A10 | A10 replay; full scenario set | [Method](methodology/W2-A05.md), [WSL2 report](../testing/evidence.md#wave-2-wsl2-replay-reported-by-the-founder-2026-12-28) |
+| W2-09 | Finish the founder WSL2 checks: `make test-host`, full scenario manifests, W2-O10 | Founder | Open | | [Plan](tasks/W2-plan.md) |
+| W2-10 | Independent A10 replay of the current slice | A10 | Open | Clean checkout; pinned compiler | [Plan](tasks/W2-plan.md) |
+| W2-11 | A01 decision on W2-01 sequencing before merge | A01 | Open | No history rewrite, no backdated acceptance | [Plan](tasks/W2-plan.md), [W2-01](tasks/W2-A01.md) |
+| W2-12 | Keep CI green and check W2-O10 on the pinned compiler | A02 | Open | | [Plan](tasks/W2-plan.md) |
+| W2-13 | Update HAL, MM and KE status after A10 replay | A03, A04, A05 | Blocked | W2-10 | [Plan](tasks/W2-plan.md) |
+| W2-14 | Methodology: IRQL handover from `hal/` to A05 | A05, A03 | Open: note only, no code | A01 acceptance before code | [Plan](tasks/W2-plan.md) |
+| W2-15 | Methodology: kernel stacks with guard pages | A04 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
+| W2-16 | Methodology: user copy and `.kfixup` | A04, A03 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
+| W2-17 | Methodology: pool growth and release at `DISPATCH_LEVEL` | A04, A05 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
+| W2-18 | Methodology: retire the low identity map | A04, A03 | Blocked | Boot-test and VGA migration planned | [Plan](tasks/W2-plan.md) |
+| W2-19 | Methodology: UP threads, scheduler, waits, DPC bound | A05 | Blocked | W2-14 through W2-17 accepted | [Plan](tasks/W2-plan.md) |
