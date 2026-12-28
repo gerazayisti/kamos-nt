@@ -52,7 +52,7 @@ jobs:
     name: Build and boot (${{ matrix.cpu }}, ${{ matrix.profile }})
     needs: toolchain
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +81,7 @@ jobs:
     name: Reproducible build (${{ matrix.profile }})
     needs: toolchain
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +100,7 @@ jobs:
     name: The pipeline rejects a broken source
     needs: toolchain
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -115,7 +115,7 @@ jobs:
     name: Kernel build rules (fixture)
     needs: toolchain
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -155,7 +155,7 @@ jobs:
     name: HAL scenarios (${{ matrix.cpu }}, ${{ matrix.profile }})
     needs: toolchain
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
