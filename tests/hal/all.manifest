@@ -81,3 +81,4 @@ require mm frame_roundtrip
 require mm direct_map
 require mm pool_tag
 require mm translate_image
+require mm live_mapping

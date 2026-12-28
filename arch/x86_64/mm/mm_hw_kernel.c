@@ -9,13 +9,12 @@
  */
 
 #include "../../../hal/halp.h"
-#include "../../../ntoskrnl/mm/mm_hw.h"
+#include "mm_hw_kernel.h"
 #include "../../../ntoskrnl/mm/mm_internal.h"
 
 #include <kamos/ke.h>
 
-#define MM_LOCK_SLOTS 32u
-#define KERNEL_VMA    UINT64_C(0xFFFFFFFF80000000)
+#define KERNEL_VMA UINT64_C(0xFFFFFFFF80000000)
 
 extern char __kernel_phys_start[];
 extern char __kernel_phys_end[];
@@ -28,7 +27,8 @@ typedef struct _MM_LOCK_SLOT {
     KMUTEX      Mutex;
 } MM_LOCK_SLOT;
 
-static MM_LOCK_SLOT LockSlots[MM_LOCK_SLOTS];
+/* UP bootstrap only. Reuse a slot on release; only concurrent nesting is bounded. */
+static MM_LOCK_SLOT LockSlots[16];
 static ULONG        LockSlotCount;
 static BOOLEAN      DirectMapReady;
 static MM_HW_OPS    KernelHw;
@@ -38,11 +38,13 @@ static MM_LOCK_SLOT *FindSlot(const void *Id, ULONG Rank, BOOLEAN Create)
     ULONG i;
 
     for (i = 0; i < LockSlotCount; i++) {
-        if (LockSlots[i].Id == Id) {
+        if (LockSlots[i].Id == Id && !Create && LockSlots[i].Rank == Rank) {
             return &LockSlots[i];
         }
+        if (LockSlots[i].Id == Id)
+            KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)Id, Rank, i, 0);
     }
-    if (!Create || LockSlotCount >= MM_LOCK_SLOTS) {
+    if (!Create || LockSlotCount >= KAMOS_ARRAY_SIZE(LockSlots)) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)Id, Rank, LockSlotCount, 0);
     }
     i                    = LockSlotCount++;
@@ -120,6 +122,10 @@ static void KernelReleaseLock(void *Context, ULONG Rank, const void *Lock)
     MM_LOCK_SLOT *slot = FindSlot(Lock, Rank, false);
 
     (void)Context;
+    if (slot != &LockSlots[LockSlotCount - 1])
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, (ULONG_PTR)Lock, LockSlotCount, 0);
+    /* Lowering IRQL can deliver pending work, which may reuse this slot. */
+    LockSlotCount--;
     if (Rank == LOCK_RANK_ADDRESS_SPACE) {
         KeReleaseMutex(&slot->Mutex);
         return;
@@ -154,9 +160,4 @@ const MM_HW_OPS *MmKernelHwOps(void)
 void MmKernelEnableDirectMap(void)
 {
     DirectMapReady = true;
-}
-
-BOOLEAN MmKernelDirectMapReady(void)
-{
-    return DirectMapReady;
 }

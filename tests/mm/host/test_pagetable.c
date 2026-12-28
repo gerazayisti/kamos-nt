@@ -560,7 +560,8 @@ static void test_direct_map(void)
     HostMachineStandard(&M);
     HostInitMm(&M, 1);
     S = &M.mm.KernelSpace;
-    KT_REQUIRE_EQ(MiBuildDirectMap(S, &M.boot), STATUS_SUCCESS);
+    MM_PFN_RANGE image = {0x100, 0x105};
+    KT_REQUIRE_EQ(MiBuildDirectMap(S, &M.boot, image), STATUS_SUCCESS);
     dump_space(&M.db, S->Root, 1, &D0);
     KT_CHECK_EQ(D0.defects, 0);
     /* Expected: every page that lies wholly in a usable or ACPI-reclaimable region. */
@@ -576,8 +577,9 @@ static void test_direct_map(void)
         }
         uint64_t e = oracle_leaf(S->Root, MI_DIRECT_MAP_BASE + ps);
         expected += in;
-        if (in && e != x86o_pte(ps, 1, 0, 0))
-            FAILF("page %#lx: entry %#lx, expected a read/write no-execute kernel entry",
+        int writable = ps < 0x100000 || ps >= 0x105000;
+        if (in && e != x86o_pte(ps, writable, 0, 0))
+            FAILF("page %#lx: entry %#lx, wrong direct-map entry",
                   (unsigned long)ps, (unsigned long)e);
         if (!in && e != 0)
             FAILF("page %#lx is mapped but lies in no usable or ACPI region", (unsigned long)ps);

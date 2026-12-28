@@ -8,6 +8,5 @@
 
 const MM_HW_OPS *MmKernelHwOps(void);
 void             MmKernelEnableDirectMap(void);
-BOOLEAN          MmKernelDirectMapReady(void);
 
 #endif /* KAMOS_ARCH_MM_HW_KERNEL_H */
