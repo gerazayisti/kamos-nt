@@ -188,3 +188,35 @@ the timestamped `all` manifest.
 The `all` manifest requires the six `mm` cases, M16, `ke nested_spinlocks` and
 the 0.98–1.02 timer band. A passing verdict is the founder's reported result
 for that subset, not an A10 sign-off and not a Wave 2 gate.
+
+## Wave 2 A10 Linux diagnostic replay, 2026-12-28
+
+Independent A10 replay from a clean detached worktree at
+`5a6a08ed616256c603d323d4c7edf48864446e2d`. Code under test is
+`0e25df1f31a706f6b67f48d5eff472dd22160aae`; the later commits change only
+documentation. Ubuntu 24.04 Linux cloud VM, **not WSL2** and not hardware.
+QEMU 8.2.2 TCG, q35, 512 MiB. Builds used host GCC 13.3.0 with `CROSS=`.
+The pinned `x86_64-elf-gcc` 16.2.0 was absent and was not installed for this
+replay. Timer band left at 0.98–1.02. This is not a gate signature, not a
+merge authorization, and not a verification of the founder's WSL2 paste.
+
+A concurrent GCC build into `~/opt/cross` was running during the replay and
+was stopped afterwards. `x86_64-elf-gcc` remained absent. No timer ratio left
+the band, so the standalone PIT probe was not required.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Toolchain check | `make CROSS= toolchain-check` | FAIL: `MISSING /home/ubuntu/opt/cross/bin/x86_64-elf-gcc`, `toolchain-check: 1 problem(s)`, make Error 1 | Linux diagnostic, `CROSS=` |
+| Host tests | `make CROSS= test-host` | PASS rc 0. Parser fixtures 25/25. GCC and Clang each 9 programs, 0 bad. Freestanding `ktest.h` check SKIPPED (no cross compiler) | Linux diagnostic, `CROSS=` |
+| Debug ISO | `make CROSS= KAMOS_DEBUG=1 all iso` | PASS rc 0. `headers-check: OK`. `grub-file` accepted the kernel | Linux diagnostic, `CROSS=` |
+| Release ISO | `make CROSS= KAMOS_DEBUG=0 all iso` | PASS rc 0. Same host checks | Linux diagnostic, `CROSS=` |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | PASS. `all` exit 33, `KTEST-END pass=50 fail=0 skip=0`, ratio 0.999005. `lock-rank` assertion `ke_lock.c:28`, exit 37 | Linux diagnostic, `CROSS=` |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | PASS. `all` exit 33, 50/50, ratio 1.000009. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | PASS. `all` exit 33, 50/50, ratio 1.000017. `lock-rank` `scenario fell_through`, exit 33 | Linux diagnostic, `CROSS=` |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | PASS. `all` exit 33, 50/50, ratio 0.998831. `lock-rank` `scenario fell_through`, exit 33 | Linux diagnostic, `CROSS=` |
+| Wave 2 oracles on every `all` cell | serial logs of the four cells | `mm live_faults` PASS at `0xffffa0ffffffe000`; `#PF` `present=1 write=1` then `present=0`; M16 `isr=0x1 wraps=3`; `ke nested_spinlocks PASS runs=1` | Linux diagnostic, `CROSS=` |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `nm --defined-only` on debug, release, no-seam | `MmInitializeKernel` and `KiPml4` count 1 in all three. `HalpTestHoldTimerEoi` count 1, 1, 0 | Linux diagnostic, `CROSS=`. Pinned-compiler W2-O10 remains open |
+
+Pinned-compiler acceptance was not obtained. The founder's WSL2 paste at
+`0e25df1` remains unverified. The 1 % timer criterion stays open for KVM or
+hardware.
