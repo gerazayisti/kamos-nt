@@ -232,8 +232,16 @@ same runs finished `install-deps` in about one minute and passed.
 |---|---|---|---|
 | [52351523182](https://github.com/gerazayisti/kamos-nt/actions/runs/52351523182) | Build and boot (max, debug) | `bbf57cf` | Cancelled at 18:29 UTC during `apt-get`, last package `mingw-w64-x86-64-dev` |
 | [52365631838](https://github.com/gerazayisti/kamos-nt/actions/runs/52365631838) | Kernel build rules (fixture) | `0427563` | Cancelled at 19:41 UTC during `apt-get`, last package `gcc-mingw-w64-x86-64-posix` |
+| [52380198581](https://github.com/gerazayisti/kamos-nt/actions/runs/52380198581) | Build and boot (max, release) | `fdca5ba` | Cancelled at 21:19 UTC during `apt-get`. The mirror kept sending bytes: `cmake` 11.2 MB took about 8 minutes, then `gcc-mingw-w64-x86-64-posix` 35.4 MB was still downloading. Idle timeouts never fired. The same job on PR #10 finished `install-deps` in 51 seconds |
 
-The follow-up keeps the kernel oracles unchanged. `install-deps.sh` retries
-apt up to three times and bounds each request. Jobs that install host packages
-now have 45 minutes, and the fixture job has 50, so a slow but live download
-can finish. A persistent apt failure still fails the job.
+The first follow-up retries apt and bounds each idle request. That did not
+stop the `fdca5ba` job: the transfer stayed alive and used the 45-minute
+limit. PR #10 and PR #11 were green on that same script.
+
+The next follow-up keeps the kernel oracles unchanged. On GitHub Actions,
+each apt attempt has an 8-minute wall clock. After the first failure the
+script retries from `archive.ubuntu.com`. A developer machine keeps the
+unbounded install. Linux diagnostic on this cloud VM, host packages already
+present: `./toolchain/install-deps.sh` exited 0; with `GITHUB_ACTIONS=true`
+and `KAMOS_APT_TIMEOUT=1` the script retried three times and exited 1.
+A persistent apt failure still fails the job. The new GitHub run is pending.
