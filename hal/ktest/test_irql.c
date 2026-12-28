@@ -344,8 +344,8 @@ static void PicSpuriousKeepsLineInService(void)
     isrAfter             = HalpPicReadRegister(true);
     held                 = (isrHeld & 1) != 0;
     HalpTestHoldTimerEoi = false;
-    if (held) {
-        HalWritePortUchar(0x20, 0x20); /* the withheld EOI, only while IRQ 0 is in service */
+    if ((isrAfter & 1) != 0) {
+        HalWritePortUchar(0x20, 0x20); /* EOI only while IRQ 0 is still in service */
     }
     isrClear = HalpPicReadRegister(true);
     ArchIrqRestore(flags); /* never return with IF masked or the hold still armed */
