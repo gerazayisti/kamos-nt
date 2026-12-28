@@ -159,3 +159,32 @@ before any later command reused those filenames.
 | Release / qemu64 | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | Guest 50/50, exit 33. M16, `ke nested_spinlocks` and `mm live_faults` PASS. Host manifest FAIL: guest 10.004030 s / host 10.472132 s = 0.955300. Rank inversion control PASS, exit 33. Calibration ignored 33 of 91 windows | unverified |
 | Independent PIT probe after that failure | padded `timer-noise` boot sector, qemu64, same Q35/TCG | Probe PASS: guest 10.000000 s / host 10.020335 s = 0.997971 against its own 0.99–1.01 band. This does not erase the kernel ratio failure | unverified |
 | Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.991448. Rank inversion control PASS, exit 33 | unverified |
+
+## Wave 2 WSL2 replay reported by the founder, 2026-12-28
+
+These lines were pasted from the founder's Ubuntu WSL2 session. This agent did
+not run them. They remain unverified until A10 replays them from a clean
+checkout. Host: `~/src/kamos-nt` on `DESKTOP-G31R15N`, kernel
+`6.18.58.1-microsoft-standard-WSL2`. Commit `0e25df1f31a706f6b67f48d5eff472dd22160aae`.
+`make toolchain-check` listed every tool as OK, including
+`x86_64-elf-gcc` 16.2.0 and `x86_64-elf-ld` 2.47.20260726, matching
+`toolchain/versions.txt`. The closing `toolchain-check: OK` line was not in
+the pasted excerpt. `make test-host` and the full scenario set were not pasted.
+
+Earlier the same session, `make test` printed QEMU exit 33,
+`VERDICT PASS (build/serial.log)` and `PASS`. That default boot does not apply
+the timestamped `all` manifest.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Identity | `git rev-parse HEAD`; `uname -r`; `pwd` via the prompt | `0e25df1f31a706f6b67f48d5eff472dd22160aae`; `6.18.58.1-microsoft-standard-WSL2`; `~/src/kamos-nt` | unverified |
+| Toolchain | `make toolchain-check` | Every listed tool OK. Cross GCC 16.2.0, cross ld 2.47.20260726. Closing OK line not pasted | unverified |
+| Default boot | `make test` | QEMU exit 33, `VERDICT PASS (build/serial.log)`, `PASS` | unverified |
+| Debug / qemu64 | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | `all` exit 33, ratio 0.999855, VERDICT PASS. `lock-rank` assertion, exit 37, PASS | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | `all` exit 33, ratio 0.999983, VERDICT PASS. `lock-rank` assertion, exit 37, PASS | unverified |
+| Release / qemu64 | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | `all` exit 33, ratio 1.000107, VERDICT PASS. `lock-rank` `KTEST-END pass=1 fail=0 skip=0`, exit 33, PASS | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | `all` exit 33, ratio 0.999851, VERDICT PASS. `lock-rank` `KTEST-END pass=1 fail=0 skip=0`, exit 33, PASS | unverified |
+
+The `all` manifest requires the six `mm` cases, M16, `ke nested_spinlocks` and
+the 0.98–1.02 timer band. A passing verdict is the founder's reported result
+for that subset, not an A10 sign-off and not a Wave 2 gate.
