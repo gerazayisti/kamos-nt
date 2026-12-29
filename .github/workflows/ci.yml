@@ -131,6 +131,12 @@ jobs:
           make all iso CROSS=x86_64-elf-
           tools/qemu/selftest.sh
       - run: tools/ci/reproducible-negative.sh
+      - name: W2-O10 timer EOI seam (pinned cross compiler)
+        run: |
+          export PATH="$HOME/opt/cross/bin:$PATH"
+          make toolchain-check CROSS=x86_64-elf-
+          tools/ci/check-w2-o10.sh --selftest
+          CROSS=x86_64-elf- tools/ci/check-w2-o10.sh
 
   static-analysis:
     name: Static analysis and format
