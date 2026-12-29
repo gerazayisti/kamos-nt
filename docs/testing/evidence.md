@@ -294,3 +294,29 @@ only when every scenario in that invocation held.
 | Criterion | Command | Observed result | Verified by A10 |
 |---|---|---|---|
 | Release / max, last lines only | inferred `tests/hal/run-scenarios.sh release max` from the final line; command itself not pasted | `qemu exit code: 37`; `VERDICT PASS (build/release/kamos.iso)`; `run-scenarios (release, max): PASS` | unverified. Commit, host, `all` exit, timer ratio, `make test-host` and W2-O10 were not in the paste |
+
+## Wave 2 founder WSL2 full W2-09 and W2-O10 paste, 2026-12-29
+
+These outputs were pasted by the founder from their Ubuntu 24.04 WSL2 session at
+`~/src/kamos-nt` (`DESKTOP-G31R15N`). This agent did not run them and has no
+access to the founder's WSL2 host. They remain `unverified` until A10 replays
+them from a clean checkout. This is not a Wave 2 gate, not an A10 sign-off, and
+not a merge authorization; `W2-11` stays **hold merge**.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Identity | `git rev-parse HEAD`; `git status -s`; `uname -a` | `0e25df1f31a706f6b67f48d5eff472dd22160aae`; clean status (no lines printed); `Linux DESKTOP-G31R15N 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64` | unverified |
+| Toolchain | `make toolchain-check`; version queries | `toolchain-check: OK`. `x86_64-elf-gcc` 16.2.0, `x86_64-elf-ld` 2.47.20260726, `nasm` 2.16.01, `grub-mkrescue` 2.12-1ubuntu7.3, `xorriso` 1.5.6, `mformat` 4.0.43, `gdb` 15.1, `make` 4.3, `tar` 1.35, `readelf` 2.42, `python3` 3.12.3, `clang` 18.1.3, `lld-link` 18.1.3, `x86_64-w64-mingw32-gcc` 13-win32, QEMU 8.2.2 (`1:8.2.2+ds-0ubuntu1.20`) | unverified |
+| Host tests | `make test-host` | `test-host: PASS`. Parser fixtures 25/25. GCC 13.3.0: 3/3 canaries killed (`rc=98`/`98`/`99`), positive control OK, 9 programs (0 bad), negative program OK. Clang 18.1.3: 3/3 canaries killed (`rc=98`/`98`/`98`), positive control OK, 9 programs (0 bad), negative program OK. Same counts on both: `test_ktest_selftest` pass=4 fail=0 skip=1, `test_bootinfo` 15, `test_fixup` 4, `test_format` 5, `test_frames` 10, `test_pagetable` 9, `test_pool` 9, `test_random` 1, `test_space` 6. Freestanding `ktest.h`: compiles with kernel flags, undefined symbols `kt_sink` | unverified |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) builds | `make KAMOS_DEBUG=1 all iso`; `make KAMOS_DEBUG=0 all iso`; `make BUILD=build/no-seam KAMOS_DEBUG=0 KAMOS_KTEST=0 all` | `headers-check: OK` on all three. Both test ISOs printed `make: Nothing to be done for 'iso'` (existing ISOs reused, not rebuilt after `clean`) | unverified |
+| W2-O10 symbols | `~/opt/cross/bin/x86_64-elf-nm --defined-only` with exact awk match on `MmInitializeKernel`, `KiPml4`, `HalpTestHoldTimerEoi` | `build/debug/kernel.elf`: `HalpTestHoldTimerEoi` (`ffffffff801267c0 B`), `KiPml4` (`ffffffff80114000 B`), `MmInitializeKernel` (`ffffffff8010a6c5 T`). `build/release/kernel.elf`: `HalpTestHoldTimerEoi` (`ffffffff801277c0 B`), `KiPml4` (`ffffffff80115000 B`), `MmInitializeKernel` (`ffffffff8010b1e0 T`). `build/no-seam/kernel.elf`: `KiPml4` (`ffffffff80115000 B`), `MmInitializeKernel` (`ffffffff8010aee0 T`), `HalpTestHoldTimerEoi` absent (counts 1, 1, 0) | unverified |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | `run-scenarios (debug, qemu64): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.000629 s`, host `9.991604 s`, ratio `1.000903` (allowed 0.98..1.02). `assert` (`ASSERTION_FAILED P1=0xa3`), `df` (`DOUBLE_FAULT P1=0xffffffff80103ef7 P4=0xffffffff80123f60`), `fixup-nonpf` (`UNHANDLED_EXCEPTION P1=0x0 P2=0xffffffff80103e29`), `irql-lower-section` (`P1=0x5d`), `irql-lower-up` (`P1=0x5c`), `irql-raise-down` (`P1=0x23`), `lock-rank` (`P1=0x1c`), `pf-device` (`P1=0xe P2=0xffffffff80103e46 P4=0xffff900000000038`), `pf-nofixup` (`P4=0xffff900000000018`), `pf-offbyone` (`P4=0xffff900000000028`): all exit 37 | unverified |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | `run-scenarios (debug, max): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.005902 s`, host `9.991349 s`, ratio `1.001457`. Same 10 fault/assert stop lines and exit 37 verdicts as `debug/qemu64` | unverified |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | `run-scenarios (release, qemu64): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.001256 s`, host `10.031433 s`, ratio `0.996992`. `assert`, `irql-lower-section`, `irql-lower-up`, `irql-raise-down`, `lock-rank`: `KTEST-END pass=1 fail=0 skip=0`, exit 33. `df` (`P1=0xffffffff80103e97 P4=0xffffffff80124f60`), `fixup-nonpf` (`P2=0xffffffff80103dc9`), `pf-device`/`pf-nofixup`/`pf-offbyone` (`P2=0xffffffff80103de6`, same `P4` values): exit 37 | unverified |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | `run-scenarios (release, max): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.000319 s`, host `10.001536 s`, ratio `0.999878`. Same exit codes and stop lines as `release/qemu64` | unverified |
+
+Caveats preserved from the pasted log:
+- `build/debug/kamos.iso` and `build/release/kamos.iso` were already present (`Nothing to be done for 'iso'`), not rebuilt from `make clean`.
+- `run-scenarios.sh` prints summaries only, so raw `serial.log` lines (`MM ready`, the six `mm` cases, `pic spurious7_irq0_in_service`, `ke nested_spinlocks`, and `KTEST-END pass=...` for `all`) were not pasted; `VERDICT PASS` enforces `tests/hal/all.manifest`.
+- The four WSL2/TCG ratios (`0.996992` to `1.001457`) lie inside `0.98..1.02` (and within ±0.31%), but the 1 % timer criterion stays open for KVM or hardware (`M-HW`).
+- `W2-11` (**hold merge**) is unaffected; no code change and no merge.
