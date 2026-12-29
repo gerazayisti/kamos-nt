@@ -135,3 +135,32 @@ At the end of the later implementation, the strongest labels this slice
 may claim are `Implemented` for create and delete, and `Tested (QEMU)`
 only for the cases in section 5 that actually ran and passed. This note
 itself claims neither.
+
+## Addendum, 2026-12-29
+
+A01 accepted this note with conditions C1 to C7
+(`W2-A04-stacks-review.md`). The original sections stay as written. This
+addendum records the later approach required by C3, C4 and C5. It does
+not authorize kernel code.
+
+The first overflow probe stays on `boot_stack`. The test creates a stack,
+walks the live tables, then stores into that stack's guard. The CPU can
+push the `#PF` frame on `boot_stack`, so the expected path is a kernel
+`#PF` with `CR2` on the guard, not a double fault on IST1. IST1 remains
+the path only if a later slice puts the CPU on a guarded stack and that
+stack cannot take the `#PF` frame. The overflow evidence line is
+`stack-guard: overflow stop, CR2 on guard`. Until A01 adds
+`KAMOS_STOP_KERNEL_STACK_OVERFLOW`, the stop code stays
+`KAMOS_STOP_ASSERTION_FAILED` with parameter 1 equal to that `CR2`.
+
+Host MM maps the stack window in `tests/mm/host/test_pagetable.c`. The
+random page-table tests do not name that window.
+
+Create rounds `Size` up to whole pages and rejects 0. Delete takes the
+same `Size` argument that create received and rounds it the same way.
+The public `mm.h` names and signatures stay unchanged.
+
+After delete, an independent CR3 walk requires the former stack leaves
+and the guard to be absent. Frame recount uses a snapshot of free and
+active counts taken before create, not a counter owned by create or
+delete.
