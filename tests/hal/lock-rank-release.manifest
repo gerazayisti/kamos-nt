@@ -1,0 +1,5 @@
+# Same pair of uncontended locks with debug rank checks compiled out.
+exit 33
+require scenario fell_through
+forbid ASSERT FAILED
+forbid KAMOS STOP

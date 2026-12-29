@@ -7,6 +7,7 @@
  */
 
 #include "ktest_internal.h"
+#include <kamos/ke.h>
 
 static ULONG64 FlagIf(void)
 {
@@ -98,8 +99,12 @@ static void IrqlDeviceHoldsTick(void)
     KTX_CHECK_EQ(ticks1, ticks0); /* no tick was delivered while masked */
     KTX_CHECK((irr & 1u) != 0);   /* but the 8259 holds IRQ0 pending */
     /* Lowering opened the gate: the tick arrives within a bounded number of PIT wraps. */
-    (void)SpinPitWraps(3);
+    wraps = SpinPitWraps(3);
     later = HalpTickCount();
+    KtNoteU64("wraps", wraps);
+    KtNoteU64("ticks0", ticks0);
+    KtNoteU64("ticks1", ticks1);
+    KtNoteU64("later", later);
     KTX_CHECK(later > ticks0);
     KtNoteU64("held", ticks1 == ticks0);
 }
@@ -109,6 +114,9 @@ static void IrqlControlTickAtPassive(void)
     ULONG64 t0    = HalpTickCount();
     ULONG   wraps = SpinPitWraps(3);
 
+    KtNoteU64("wraps", wraps);
+    KtNoteU64("ticks0", t0);
+    KtNoteU64("ticks1", HalpTickCount());
     KTX_REQUIRE_EQ(wraps, 3);
     KTX_CHECK(HalpTickCount() > t0); /* the control: without masking the ticks do arrive */
     KTX_CHECK_EQ(HalpPicReadRegister(true) & 1u, 0); /* and the EOI was sent: ISR bit 0 clear */
@@ -243,6 +251,9 @@ static void DispatchDepthIsOne(void)
     before = DispatchRuns;
     ticks0 = HalpTickCount();
     HalRequestDispatchInterrupt();
+    KtNoteU64("runs", DispatchRuns - before);
+    KtNoteU64("ticks0", ticks0);
+    KtNoteU64("ticks1", HalpTickCount());
     KTX_CHECK(DispatchRuns >= before + 3); /* the original plus two requeues, looped not nested */
     KTX_CHECK(HalpTickCount() > ticks0);   /* the tick really came during the handler */
     KTX_CHECK_EQ(cpu->SoftMaxDepth, 1);    /* never re-entered (the HAL's own counter) */
@@ -257,7 +268,6 @@ static void DispatchDepthIsOne(void)
         KTX_CHECK(DispatchFrames[i] < here && here - DispatchFrames[i] < 2048);
     }
     KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
-    KtNoteU64("runs", DispatchRuns - before);
     KtNoteU64("handler_max_active", HandlerMaxActive);
     HalSetDispatchInterruptHandler(NULL);
 }
@@ -265,13 +275,18 @@ static void DispatchDepthIsOne(void)
 static void DispatchFromTimerTick(void)
 {
     ULONG   before;
+    ULONG   wraps;
     ULONG64 t0 = HalpTickCount();
 
     HalSetDispatchInterruptHandler(CountingHandler);
     DispatchRequeue  = 0;
     DispatchWaitTick = 0;
     before           = DispatchRuns;
-    (void)SpinPitWraps(4); /* about 40 ms at PASSIVE_LEVEL */
+    wraps            = SpinPitWraps(4); /* about 40 ms at PASSIVE_LEVEL */
+    KtNoteU64("wraps", wraps);
+    KtNoteU64("ticks0", t0);
+    KtNoteU64("ticks1", HalpTickCount());
+    KtNoteU64("runs", DispatchRuns - before);
     KTX_CHECK(HalpTickCount() > t0);
     KTX_CHECK(DispatchRuns >
               before); /* the timer handler requested it, the end of the IRQ ran it */
@@ -295,6 +310,7 @@ static void PicSpurious7(void)
     KTX_CHECK_EQ(FlagIf(), ARCH_RFLAGS_IF);
 }
 
+#if KAMOS_KTEST
 /*
  * M16: with IRQ 0 in service, a spurious IRQ 7 must not get an EOI. A non-specific EOI would clear
  * the highest ISR bit, which is IRQ 0's. The seam withholds the EOI of the next timer tick so the
@@ -302,25 +318,119 @@ static void PicSpurious7(void)
  */
 static void PicSpuriousKeepsLineInService(void)
 {
-    ULONG   c0 = HalpPicSpuriousCount(7);
-    ULONG64 t0 = HalpTickCount();
+    ULONG   c0;
+    ULONG64 t0;
+    ULONG64 flags;
+    ULONG64 ticksAfter;
+    ULONG   wraps;
     USHORT  isrHeld;
     USHORT  isrAfter;
+    USHORT  isrClear;
+    BOOLEAN held;
 
+    /*
+     * Mask before sampling and arming. A tick that is acknowledged between the old sample and
+     * the hold leaves ISR0 clear, and a longer wait cannot recover that lost EOI.
+     */
+    flags                = ArchIrqSave();
+    c0                   = HalpPicSpuriousCount(7);
+    t0                   = HalpTickCount();
     HalpTestHoldTimerEoi = true;
-    __asm__ volatile("cli" : : : "memory");
     while (HalpTickCount() == t0) {
         __asm__ volatile("sti; hlt; cli" : : : "memory");
     }
     isrHeld = HalpPicReadRegister(true); /* IF is clear here: no tick can intervene */
     __asm__ volatile("int $0x27");
-    isrAfter = HalpPicReadRegister(true);
-    HalWritePortUchar(0x20, 0x20); /* the withheld EOI */
-    __asm__ volatile("sti" : : : "memory");
-    KTX_REQUIRE((isrHeld & 1) != 0); /* IRQ 0 really was in service */
+    isrAfter             = HalpPicReadRegister(true);
+    held                 = (isrHeld & 1) != 0;
+    HalpTestHoldTimerEoi = false;
+    if ((isrAfter & 1) != 0) {
+        HalWritePortUchar(0x20, 0x20); /* EOI only while IRQ 0 is still in service */
+    }
+    isrClear = HalpPicReadRegister(true);
+    ArchIrqRestore(flags); /* never return with IF masked or the hold still armed */
+    ticksAfter = HalpTickCount();
+    wraps      = SpinPitWraps(3);
+    KtNoteHex("isr", isrHeld);
+    KtNoteU64("wraps", wraps);
+    KTX_REQUIRE(held); /* IRQ 0 really was in service */
     KTX_CHECK_EQ(HalpPicSpuriousCount(7), c0 + 1);
     KTX_CHECK_EQ(isrAfter, isrHeld); /* the spurious interrupt did not clear IRQ 0 */
-    KtNoteHex("isr", isrHeld);
+    KTX_CHECK_EQ(isrClear & 1u, 0);  /* cleanup acknowledged the held line */
+    KTX_CHECK_EQ(wraps, 3);
+    KTX_CHECK(HalpTickCount() > ticksAfter); /* the next tick can run */
+}
+#endif
+
+/* ---- Nested UP spinlocks (W2-08) --------------------------------------------------------------
+ */
+
+static volatile ULONG NestedDispatchRuns;
+
+static void NestedDispatchHandler(void)
+{
+    NestedDispatchRuns++;
+}
+
+static void KeNestedSpinLocks(void)
+{
+    KSPIN_LOCK pool;
+    KSPIN_LOCK frame;
+    KIRQL      savedPool;
+    KIRQL      savedFrame;
+    KIRQL      levelAfterPool;
+    KIRQL      levelAfterFrame;
+    KIRQL      levelAfterInnerRelease;
+    KIRQL      levelAfterOuterRelease;
+    ULONG64    ifAfterPool;
+    ULONG64    ifAfterFrame;
+    ULONG64    ifAfterInnerRelease;
+    ULONG64    ifAfterOuterRelease;
+    ULONG      runsBefore;
+    ULONG      runsWhileHeld;
+    ULONG      runsAfterInner;
+    ULONG      runsAfterOuter;
+
+    KeInitializeSpinLock(&pool, LOCK_RANK_POOL);
+    KeInitializeSpinLock(&frame, LOCK_RANK_FRAME_DB);
+    HalSetDispatchInterruptHandler(NestedDispatchHandler);
+    NestedDispatchRuns = 0;
+
+    /* Record every observation, then release in reverse order, then judge the records. */
+    KeAcquireSpinLock(&pool, &savedPool);
+    levelAfterPool = KeGetCurrentIrql();
+    ifAfterPool    = FlagIf();
+    KeAcquireSpinLock(&frame, &savedFrame);
+    levelAfterFrame = KeGetCurrentIrql();
+    ifAfterFrame    = FlagIf();
+    runsBefore      = NestedDispatchRuns;
+    HalRequestDispatchInterrupt();
+    runsWhileHeld = NestedDispatchRuns;
+    KeReleaseSpinLock(&frame, savedFrame);
+    levelAfterInnerRelease = KeGetCurrentIrql();
+    ifAfterInnerRelease    = FlagIf();
+    runsAfterInner         = NestedDispatchRuns;
+    KeReleaseSpinLock(&pool, savedPool);
+    levelAfterOuterRelease = KeGetCurrentIrql();
+    ifAfterOuterRelease    = FlagIf();
+    runsAfterOuter         = NestedDispatchRuns;
+    HalSetDispatchInterruptHandler(NULL);
+
+    KTX_CHECK_EQ(savedPool, PASSIVE_LEVEL);
+    KTX_CHECK_EQ(savedFrame, DISPATCH_LEVEL);
+    KTX_CHECK_EQ(levelAfterPool, DISPATCH_LEVEL);
+    KTX_CHECK_EQ(levelAfterFrame, DISPATCH_LEVEL);
+    KTX_CHECK_EQ(levelAfterInnerRelease, DISPATCH_LEVEL);
+    KTX_CHECK_EQ(levelAfterOuterRelease, PASSIVE_LEVEL);
+    KTX_CHECK_EQ(ifAfterPool, ARCH_RFLAGS_IF);
+    KTX_CHECK_EQ(ifAfterFrame, ARCH_RFLAGS_IF);
+    KTX_CHECK_EQ(ifAfterInnerRelease, ARCH_RFLAGS_IF);
+    KTX_CHECK_EQ(ifAfterOuterRelease, ARCH_RFLAGS_IF);
+    KTX_CHECK_EQ(runsWhileHeld, runsBefore);
+    KTX_CHECK_EQ(runsAfterInner,
+                 runsBefore); /* still at DISPATCH_LEVEL: the request stays pending */
+    KTX_CHECK(runsAfterOuter >= runsBefore + 1);
+    KtNoteU64("runs", runsAfterOuter - runsBefore);
 }
 
 static void PicSpurious15(void)
@@ -418,7 +528,9 @@ static void TimerEnd(void)
 
 const KTX_CASE KtIrqlCases[] = {
     {"pic", "spurious7", PicSpurious7},
+#if KAMOS_KTEST
     {"pic", "spurious7_irq0_in_service", PicSpuriousKeepsLineInService},
+#endif
     {"pic", "spurious15", PicSpurious15},
     {"pic", "connect_errors", PicConnectErrors},
     {"irql", "if_per_level", IrqlInterruptFlagPerLevel},
@@ -430,6 +542,7 @@ const KTX_CASE KtIrqlCases[] = {
     {"dispatch", "held_at_device", DispatchHeldAtDeviceLevel},
     {"dispatch", "depth_is_one", DispatchDepthIsOne},
     {"dispatch", "from_timer_tick", DispatchFromTimerTick},
+    {"ke", "nested_spinlocks", KeNestedSpinLocks},
     {"timer", "calibration", TimerCalibration},
     {"timer", "monotonic", TimerMonotonic},
     {"timer", "start", TimerStart},
