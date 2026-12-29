@@ -52,3 +52,27 @@ replay remain open.
 - Not permission to merge.
 - Not permission to write W2-14 IRQL code.
 - Not a close of the 1 % timer criterion.
+
+## Addendum, 2026-12-29: explicit founder sequencing waiver
+
+The original A01 **hold merge** decision above stands unedited and is not
+backdated. History is not rewritten (`334b1f4` remains an ancestor of
+`cursor/wave2-mm-kernel-c354`).
+
+On 2026-12-29, the founder granted an explicit one-time sequencing exception
+for merging PR #9 into `main` once PR #15 passed CI:
+> "dérogation explicite pour merger PR #9 une fois #15 verte"
+
+The condition is now satisfied:
+- PR #15 (`agent/a02/p2-w2-o10-ci`, `8a5a0c7`) completed GitHub Actions run
+  [`52598141163`](https://github.com/gerazayisti/kamos-nt/actions/runs/52598141163)
+  with **16 of 16** jobs `success`, including `toolchain-check: OK`
+  (`x86_64-elf-gcc 16.2.0`, `GNU ld 2.47.20260726`) and `check-w2-o10: PASS`
+  (`MmInitializeKernel=1`, `KiPml4=1`, `HalpTestHoldTimerEoi=1, 1, 0`).
+- PR #15 was merged into `cursor/wave2-mm-kernel-c354` at `2d5ec30`.
+
+This waiver authorizes merging **PR #9** only. It is:
+- Not retroactive `Methodology accepted` for `W2-01`.
+- Not a substitute for an independent local A10 replay with the pinned
+  compiler (`W2-10` remains distinct from CI).
+- Not a close of the 1 % KVM/hardware timer criterion (`M-HW`).
