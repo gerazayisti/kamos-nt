@@ -154,3 +154,16 @@ At the end of the later implementation, the strongest labels this slice
 may claim are `Implemented` for the two copy routines, and `Tested (QEMU)`
 only for the cases in section 5 that actually ran and passed. This note
 itself claims neither.
+
+## Addendum, 2026-12-29
+
+A01 accepted this note with conditions
+(`W2-A04-usercopy-review.md`). The original sections stay as written.
+This addendum does not authorize kernel code and does not decide the
+`CR2` policy.
+
+The copy routines call `MiIsUserRange` before any user load or store.
+The new `mm user_copy` cases run on debug and release, `qemu64` and
+`max`. `memory.md` section 6 stays the older three-word design until an
+A01 architecture edit or a later dated reconciliation. `.kfixup` stays
+two qwords with an exact `RIP` match.

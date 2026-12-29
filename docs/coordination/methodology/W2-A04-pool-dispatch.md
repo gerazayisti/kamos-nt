@@ -151,3 +151,16 @@ At the end of the later implementation, the strongest labels this slice
 may claim are `Implemented` for nonpaged growth and release at
 `DISPATCH_LEVEL`, and `Tested (QEMU)` only for the cases in section 5
 that actually ran and passed. This note itself claims neither.
+
+## Addendum, 2026-12-29
+
+A01 accepted this note with conditions
+(`W2-A04-pool-dispatch-review.md`). The original sections stay as
+written. This addendum does not authorize kernel code.
+
+The first `DISPATCH_LEVEL` allocation uses small-class `NonPagedPool`
+only, with free lists primed so the provider is not called. Large
+allocations stay in the later growth slice. A01 records the kernel-space
+lock kind in `lock-order.md` and `memory.md` section 5 before any kernel
+commit of this slice. The growth test documents the byte count that
+forces a provider call.
