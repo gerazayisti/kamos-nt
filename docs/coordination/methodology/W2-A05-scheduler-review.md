@@ -78,3 +78,12 @@ merge.
 - Not WSL2 or pinned-compiler verification for `W2-19`.
 - Does not lift `W2-11` (**hold merge** on PR #9) or close the 1 % timer
   criterion (`M-HW`).
+
+## Addendum, 2026-12-29: restack after the founder merge
+
+The decision above is unchanged and is not backdated. After that review,
+the founder recorded a one-time sequencing waiver and merged PR #9 into
+`main` at `536a386`. `agent/a05/p4-w2-19-sched-method` was then restacked
+onto `cursor/w2-15-stacks-method-c354`. Scheduler kernel code stays blocked
+until W2-09, the pinned-compiler W2-10 replay, and W2-13 close, and until
+W2-14, W2-15 and W2-17 land. The 1 % timer criterion stays open.
