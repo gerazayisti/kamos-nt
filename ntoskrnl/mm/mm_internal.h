@@ -97,8 +97,9 @@ NTSTATUS MiProtectPages(ADDRESS_SPACE *Space, ULONG_PTR Virtual, SIZE_T Count, U
 NTSTATUS MiTranslate(const ADDRESS_SPACE *Space, ULONG_PTR Virtual, PHYSICAL_ADDRESS *Physical,
                      ULONG *Prot);
 
-/* Maps every usable and ACPI page of the boot map into the direct map (read/write, no execute). */
-NTSTATUS MiBuildDirectMap(ADDRESS_SPACE *Kernel, const BOOT_INFORMATION *Boot);
+/* Map RAM NX; never create writable aliases for the image's read-only frames. */
+NTSTATUS MiBuildDirectMap(ADDRESS_SPACE *Kernel, const BOOT_INFORMATION *Boot,
+                          MM_PFN_RANGE ReadOnly);
 
 /* True if [Address, Address+Length) lies wholly in the user range (no wrap, no guard page). */
 BOOLEAN MiIsUserRange(ULONG_PTR Address, SIZE_T Length);

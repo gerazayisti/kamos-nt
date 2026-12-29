@@ -49,6 +49,14 @@ GRUB_DIR  ?= /usr/lib/grub/i386-pc
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 export SOURCE_DATE_EPOCH
 
+# Both debug and release test the PIC seam. Set this before expanding KCFLAGS.
+KAMOS_KTEST ?= 1
+ifneq ($(KAMOS_KTEST),0)
+ifneq ($(KAMOS_KTEST),1)
+$(error KAMOS_KTEST must be 0 or 1)
+endif
+endif
+
 # The compiler's own include directory also reaches the debug info; map it so that the image does
 # not depend on where the cross toolchain is installed.
 CROSS_ROOT := $(abspath $(dir $(shell command -v $(CC) 2>/dev/null))/..)
@@ -56,7 +64,7 @@ KPREFIXMAP := -ffile-prefix-map=$(CROSS_ROOT)=/cross
 KCFLAGS := -std=c11 -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
            -mno-red-zone -mcmodel=kernel -mgeneral-regs-only -fno-omit-frame-pointer \
            -Wall -Wextra -Werror -Wdate-time -ffile-prefix-map=$(SRCDIR)=. $(KPREFIXMAP) -Isdk/include \
-           -DKAMOS_DEBUG=$(KDEBUG)
+           -DKAMOS_DEBUG=$(KDEBUG) -DKAMOS_KTEST=$(KAMOS_KTEST)
 
 KERNEL := $(BUILD)/kernel.elf
 ISO    := $(BUILD)/kamos.iso
@@ -64,7 +72,7 @@ INITRD := $(BUILD)/initrd.tar
 
 # Kernel sources (ADR-0003, ADR-0002). Only .c and .asm are built; there is no .S. $(sort) orders
 # the lists by byte value, so the link order does not depend on the file system.
-KSRC_DIRS ?= boot arch/x86_64 hal ntoskrnl
+KSRC_DIRS ?= boot arch/x86_64 hal ntoskrnl tests/mm/kernel
 KSRC_C    := $(sort $(shell find $(KSRC_DIRS) -name '*.c' 2>/dev/null))
 KSRC_ASM  := $(sort $(shell find $(KSRC_DIRS) -name '*.asm' 2>/dev/null))
 KOPT      ?= $(KOPT_DEFAULT)

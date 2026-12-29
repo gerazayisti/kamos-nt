@@ -71,6 +71,9 @@ extern const size_t   KtExcCaseCount;
 extern const KTX_CASE KtIrqlCases[];
 extern const size_t   KtIrqlCaseCount;
 
+extern const KTX_CASE KtMmCases[];
+extern const size_t   KtMmCaseCount;
+
 /* Scenarios that end in a bug check; each runs in its own boot. */
 void KtScenarioFellThrough(const char *Name);
 void KtScenarioPfNoFixup(void);

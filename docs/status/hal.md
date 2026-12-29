@@ -18,6 +18,7 @@ for the scope and remaining reservations.
 | PIC remap, spurious IRQ 7 and 15 | Done | suite `pic` |
 | PIT 100 Hz, TSC calibration (interrupt driven), monotonic clock | Done; accuracy in `docs/reports/p2-A03.md` | suite `timer`, ratio line in `all.manifest` |
 | Software levels (ADR-0009): `KeGetCurrentIrql/RaiseIrql/LowerIrql`, dispatch interrupt at depth 1 | Done | suites `irql`, `dispatch`, scenarios `irql-*` |
+| Test seam `HalpTestHoldTimerEoi` guarded by `KAMOS_KTEST` | Implemented | Makefile `KAMOS_KTEST=1` on the current test kernel. A10 Linux `CROSS=` replay at `5a6a08e`: symbol count 1, 1, 0 and M16 PASS on four cells. Pinned compiler and WSL2 still open |
 | SMEP and SMAP enabled | Done, but no `stac`/`clac` yet (A04 user copy must add them) | CR4 0x300020 on `max` |
 | RSDP search | Partial: EBDA is not scanned | `hal/bootinfo.c` |
 | APIC, SMP, HPET | Open (outside Phase 2) | |

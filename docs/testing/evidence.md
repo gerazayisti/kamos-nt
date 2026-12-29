@@ -61,3 +61,273 @@ exit path work, not that a test ran. The new parser rejects that log (fixture `b
 | 2026-10-31 | CI scripts on the merged tree (ec88616 + A02 branch), real kernel as default | every script of `ci.yml`, run locally one at a time | HEAD of agent/a02/p1-build after `ci: HAL scenarios job` | Pass (recorded by A02): spdx, check-pins (17 uses pinned), static-analysis (36 files, selftest PASS), `build-test.sh` qemu64/max x debug/release (`KTEST-END pass=42 fail=0`, exit 33, VERDICT PASS), `reproducible.sh` debug (`kernel.elf 2b24cebeba4ac4c2`, ISO `1384ac89308b97c0`), release (`5fddcf3b9ab52cf4`, ISO `64f89cdb7faf4671`) and default, all identical; `reproducible-negative.sh` PASS (35 differing bytes with EFI); `negative-selftest.sh` PASS with a control and three breakages (boot.asm and hal/console.c of the real kernel, entry.asm with KERNEL_PLACEHOLDER=1); `kbuild-selftest.sh` PASS; `tools/qemu/selftest.sh` PASS on the explicit placeholder (build/ph) including 'no KTEST line is a failure'; `make test-host` PASS and framework selftest 25/25 | Replayed 2026-11-01 by A10 in a clean clone at fc542ce (merge of A02, A03, A04; the commit named in the row is an ancestor). Every script of `ci.yml` run once, in order: `spdx-check`, `check-pins` (selftest and real), `static-analysis` (selftest and real), `make test-host`, `make test-framework-selftest`, `build-test.sh` 4 cells, `reproducible.sh` debug and release, `reproducible-negative`, `kbuild-selftest`, `negative-selftest`, `tools/qemu/selftest.sh`, `tools/debug/arch-check.sh`: every one exit 0. |
 | 2026-10-31 | `tests/hal/run-scenarios.sh` x debug/release x qemu64/max | `tests/hal/run-scenarios.sh <profile> <cpu>` | same | Pass (recorded by A02): 4 of 4 cells `run-scenarios (...): PASS`, no flaky scenario in this single run; debug gives exit 37 on irql-lower-up, irql-raise-down and the three pf-* scenarios, release gives exit 33 on the two irql ones (ASSERT removed) and 37 on the pf ones, each with VERDICT PASS. One run per cell is not a flakiness measurement. New CI job `HAL scenarios`, not yet run on GitHub | Replayed 2026-11-01 by A10 in a clean clone at fc542ce (merge of A02, A03, A04; the commit named in the row is an ancestor). See row 55: 3 of 4 cells PASS on the first pass, the debug qemu64 cell failed on the timer ratio (1.010486). Debug exits: `irql-lower-up`, `irql-raise-down`, `irql-lower-section`, `pf-nofixup`, `pf-offbyone`, `pf-device`, `df` give 37; `irql-*` in release give 33. Observed on every cell. |
 | 2026-11-01 | A03 gate reservations C1/C2: new tests for M03, M10, M16, independent depth observation; timer band 0.98 to 1.02 under TCG | `bash a03-mut.sh`, `bash a03-mut2.sh` (scratch copy, debug, qemu64), then `bash a03-twelve.sh` (3 runs of `tests/hal/run-scenarios.sh` per cell) | see p2-A03.md | Recorded by A03: unmutated copy passes `all` and `fixup-nonpf`; M03, M10, M16 and M11 (HAL counter blinded) each go red (`HandlerIrql == DEVICE_LEVEL (0x0 vs 0xc)`; `fixup-nonpf` exit 33 instead of 37; `isrAfter == isrHeld (0x0 vs 0x1)`; `handler_max_active=4` while `SoftMaxDepth` reads 0). 12 of 12 scenario outcomes PASS, ratios 0.998223 to 1.009051 (allowed 0.98 to 1.02) | unverified |
+
+## Wave 2 diagnostic runs, 2026-12-28
+
+Ubuntu 24.04 Linux cloud VM, **not WSL2**. QEMU 8.2.2 TCG, 512 MiB. Diagnostic
+kernel builds used host GCC 13.3 (`CROSS=`), not the pinned cross compiler, which
+was building concurrently. These are not gate results. Keep the timer band unchanged.
+
+| Criterion | Command | Commit | Observed result | Verified by A10 |
+|---|---|---|---|---|
+| Baseline | `make CROSS= KAMOS_DEBUG=1 iso` then `tests/hal/run-scenarios.sh debug qemu64 all` | `c0a8dbd` | FAIL: ratio 0.969615 | unverified |
+| First integration run | Same commands | `334b1f4` plus PIC build fix in `64f67f6` | 4 MM tests passed; FAIL: `irql device_holds_tick` and ratio 0.764188 | unverified |
+| Host logic | `make test-host` | `70c9a0b` | PASS: 9 programs each on GCC 13.3 and Clang 18.1 with ASan/UBSan, 25 parser fixtures. Freestanding header check skipped (cross compiler still building) | unverified |
+| PIC seam | `make CROSS= KAMOS_DEBUG=1 all iso`, repeat with `0`; `make CROSS= BUILD=build/no-seam KAMOS_KTEST=0 all`; `nm` on each ELF | `70c9a0b` | `HalpTestHoldTimerEoi` present in debug and release, absent with the seam off | unverified |
+| Debug | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | `70c9a0b` | All 48 guest tests passed including 5 MM cases, exit 33; manifest FAIL: ratio 0.849834. Rank inversion PASS (expected assertion, exit 37) | unverified |
+| Release | `tests/hal/run-scenarios.sh release max all lock-rank` | `70c9a0b` | 47 passed including 5 MM cases, `dispatch from_timer_tick` failed, exit 35; manifest FAIL, ratio 0.867188. Rank inversion control PASS (exit 33) | unverified |
+| Debug | `tests/hal/run-scenarios.sh debug max all lock-rank` | `bbf57cf` | 48/48 including 5 MM cases, exit 33. Host manifest FAIL: 10.010139 s guest / 11.860401 s host = 0.843997. Rank inversion PASS (expected assertion, exit 37) | A10 clean worktree, diagnostic only |
+| Release | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | `bbf57cf` | 48/48 including 5 MM cases, exit 33. Host manifest FAIL: 10.002843 s guest / 12.199510 s host = 0.819938. Rank inversion control PASS (exit 33) | A10 clean worktree, diagnostic only |
+| [W2-O10](oracles-wave2.md) | `make CROSS= BUILD=build/no-seam-release KAMOS_DEBUG=0 KAMOS_KTEST=0 all`; `nm --defined-only` on both test images and this control | `2f453e9` (same kernel sources as `70c9a0b`) | Boot and MM symbols present in each image. Exact EOI symbol counts: 1 debug, 1 release, 0 release with switch off | unverified |
+| Bootstrap limit | `python3 tests/framework/ktest-run.py qemu --iso build/debug/kamos.iso --cpu qemu64 --mem 5G --timeout 35` | `70c9a0b` | Expected rejection observed: `BAD_BOOT_INFORMATION P1=0x4d0a P2=0x1c0000 P3=0x20 P4=0x0`, exit 37 before MM ready. Default success judge reports FAIL. This is not support for high RAM. | unverified |
+
+Only `all` and `lock-rank` were sampled across the four cells, not the complete
+scenario set. The two A10 runs used the same source tree for code, tests and
+build rules as `70c9a0b`; the intervening commit changed documentation only.
+The release/max failure was `HalpTickCount() > t0` in `DispatchFromTimerTick`;
+the test does not report how many PIT wraps it actually saw. This does not
+isolate a dispatch defect. Initial calibration reported 75/91 outlying windows
+on debug/qemu64 and 84/91 on release/max, not counts of lost interrupts.
+
+### Independent timer control (2026-12-28)
+
+On the same cloud VM with the cross build still active, the 512-byte raw disk
+timed out on Q35 without a serial line on either CPU (40 s, exit 124). With
+the same assembled boot sector padded to 16 MiB, both runs emitted both lines
+and exited 33, but failed the probe's 0.99–1.01 check. Commands from the repo
+root at `2f453e9` (probe sources unchanged at `db57033`):
+
+```sh
+probe=tests/framework/probes/timer-noise
+nasm -f bin -o build/probe-w2-padded.img "$probe/boot.asm"
+qemu-img resize -f raw build/probe-w2-padded.img 16M
+for cpu in qemu64 max; do
+    python3 tests/framework/ktest-run.py qemu --disk build/probe-w2-padded.img \
+        --machine q35 --cpu "$cpu" --extra=-nic --extra=none --timeout 35 \
+        --manifest "$probe/timer.manifest" --log "build/w2-padded-$cpu.log"
+done
+```
+
+For 1,000 ticks (nominal 10 s), the host saw 13.658720 s on qemu64
+(ratio 0.732133) and 13.294257 s on max (0.752205). One observation per CPU,
+unverified. The first run overlapped another QEMU process. The delay occurs
+without Kamos-NT; this does not establish the cause of the kernel failures.
+Repeat sequentially on an idle host with no concurrent build before drawing
+conclusions about calibration. Keep both thresholds and every failed log.
+
+## Wave 2 W2-06 to W2-08, 2026-12-28
+
+Ubuntu 24.04 Linux cloud VM, **not WSL2**. QEMU 8.2.2 TCG, 512 MiB. Builds used
+host GCC 13.3 (`CROSS=`). The pinned cross compiler was not installed. These are
+not gate results. Timer band left at 0.98–1.02. Tested commit: `0e74612`.
+
+Isolated reproduction of the earlier CI failure, copy `/tmp/kamos-pic-repro` at
+`dbbe4f5` with only a forced tick inserted before the old M16 arming:
+`make CROSS= KAMOS_DEBUG=1 iso` then
+`KT_TIMEOUT=12 tests/hal/run-scenarios.sh debug max all`. Observed:
+`pic spurious7_irq0_in_service FAIL test_irql.c:325 (isrHeld & 1) != 0`, then
+`irql control_tick_at_passive` and `irql device_holds_tick`, QEMU exit 124.
+The copy lacked the later MM cases, so the manifest also reported those names
+missing. This confirms the pre-arm EOI race; it is not a result of the fix.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Host logic | `make CROSS= test-host` | PASS: 9 programs on GCC 13.3 and Clang 18.1 with ASan/UBSan, 25 parser fixtures. Freestanding header check skipped (no pinned compiler) | unverified |
+| Debug / qemu64 | `make CROSS= KAMOS_DEBUG=1 iso` then `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | 50/50 guest tests, exit 33. M16 `isr=0x1 wraps=3`. `ke nested_spinlocks` and `mm live_faults` PASS. Ratio 0.999628. Rank inversion PASS, exit 37 | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.996958. Rank inversion PASS, exit 37 | unverified |
+| Release / qemu64 | `make CROSS= KAMOS_DEBUG=0 iso` then `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.999440. Rank inversion control PASS, exit 33 | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | 50/50, exit 33. Same three cases PASS. Ratio 0.999821. Rank inversion control PASS, exit 33 | unverified |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) | `make CROSS= BUILD=build/no-seam KAMOS_DEBUG=0 KAMOS_KTEST=0 all`; `nm --defined-only` | `MmInitializeKernel` and `KiPml4` present in debug, release and no-seam. `HalpTestHoldTimerEoi` count 1, 1, 0 | unverified |
+| Static analysis | `tools/ci/static-analysis.sh` | PASS, 41 files | unverified |
+| Forced tick before the fixed M16 sample | Scratch copy of the fixed `test_irql.c` on `51f31ed`, diagnostic tick wait inserted before `ArchIrqSave`, `debug max all` | M16 PASS `isr=0x1 wraps=3`; `control_tick_at_passive` and `device_holds_tick` PASS. Guest count 49 because that scratch tree did not include `mm live_faults` | unverified |
+
+The four-cell `all` and `lock-rank` runs were sequential on an otherwise idle
+host. The paused cross-compiler build was not resumed. Full scenario set,
+pinned compiler and WSL2 replay remain open.
+
+### M16 cleanup uses the ISR read after the spurious IRQ
+
+A03 asked that the withheld EOI be sent only if IRQ0 is still in service after
+`int $0x27`. The working tree after `5f8854c` was rebuilt with host GCC and
+replayed. Failed logs of the release/qemu64 timer verdict were copied aside
+before any later command reused those filenames.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Debug / qemu64 | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.999669. Rank inversion PASS, exit 37 | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.999314. Rank inversion PASS, exit 37 | unverified |
+| Release / qemu64 | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | Guest 50/50, exit 33. M16, `ke nested_spinlocks` and `mm live_faults` PASS. Host manifest FAIL: guest 10.004030 s / host 10.472132 s = 0.955300. Rank inversion control PASS, exit 33. Calibration ignored 33 of 91 windows | unverified |
+| Independent PIT probe after that failure | padded `timer-noise` boot sector, qemu64, same Q35/TCG | Probe PASS: guest 10.000000 s / host 10.020335 s = 0.997971 against its own 0.99–1.01 band. This does not erase the kernel ratio failure | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | 50/50, exit 33. M16 PASS. Ratio 0.991448. Rank inversion control PASS, exit 33 | unverified |
+
+## Wave 2 WSL2 replay reported by the founder, 2026-12-28
+
+These lines were pasted from the founder's Ubuntu WSL2 session. This agent did
+not run them. They remain unverified until A10 replays them from a clean
+checkout. Host: `~/src/kamos-nt` on `DESKTOP-G31R15N`, kernel
+`6.18.58.1-microsoft-standard-WSL2`. Commit `0e25df1f31a706f6b67f48d5eff472dd22160aae`.
+`make toolchain-check` listed every tool as OK, including
+`x86_64-elf-gcc` 16.2.0 and `x86_64-elf-ld` 2.47.20260726, matching
+`toolchain/versions.txt`. The closing `toolchain-check: OK` line was not in
+the pasted excerpt. `make test-host` and the full scenario set were not pasted.
+
+Earlier the same session, `make test` printed QEMU exit 33,
+`VERDICT PASS (build/serial.log)` and `PASS`. That default boot does not apply
+the timestamped `all` manifest.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Identity | `git rev-parse HEAD`; `uname -r`; `pwd` via the prompt | `0e25df1f31a706f6b67f48d5eff472dd22160aae`; `6.18.58.1-microsoft-standard-WSL2`; `~/src/kamos-nt` | unverified |
+| Toolchain | `make toolchain-check` | Every listed tool OK. Cross GCC 16.2.0, cross ld 2.47.20260726. Closing OK line not pasted | unverified |
+| Default boot | `make test` | QEMU exit 33, `VERDICT PASS (build/serial.log)`, `PASS` | unverified |
+| Debug / qemu64 | `tests/hal/run-scenarios.sh debug qemu64 all lock-rank` | `all` exit 33, ratio 0.999855, VERDICT PASS. `lock-rank` assertion, exit 37, PASS | unverified |
+| Debug / max | `tests/hal/run-scenarios.sh debug max all lock-rank` | `all` exit 33, ratio 0.999983, VERDICT PASS. `lock-rank` assertion, exit 37, PASS | unverified |
+| Release / qemu64 | `tests/hal/run-scenarios.sh release qemu64 all lock-rank` | `all` exit 33, ratio 1.000107, VERDICT PASS. `lock-rank` `KTEST-END pass=1 fail=0 skip=0`, exit 33, PASS | unverified |
+| Release / max | `tests/hal/run-scenarios.sh release max all lock-rank` | `all` exit 33, ratio 0.999851, VERDICT PASS. `lock-rank` `KTEST-END pass=1 fail=0 skip=0`, exit 33, PASS | unverified |
+
+The `all` manifest requires the six `mm` cases, M16, `ke nested_spinlocks` and
+the 0.98–1.02 timer band. A passing verdict is the founder's reported result
+for that subset, not an A10 sign-off and not a Wave 2 gate.
+
+## Wave 2 A10 Linux diagnostic replay, 2026-12-28
+
+Independent A10 replay from a clean detached worktree at
+`5a6a08ed616256c603d323d4c7edf48864446e2d`. Code under test is
+`0e25df1f31a706f6b67f48d5eff472dd22160aae`; the later commits change only
+documentation. Ubuntu 24.04 Linux cloud VM, **not WSL2** and not hardware.
+QEMU 8.2.2 TCG, q35, 512 MiB. Builds used host GCC 13.3.0 with `CROSS=`.
+The pinned `x86_64-elf-gcc` 16.2.0 was absent and was not installed for this
+replay. Timer band left at 0.98–1.02. This is not a gate signature, not a
+merge authorization, and not a verification of the founder's WSL2 paste.
+
+A concurrent GCC build into `~/opt/cross` was running during the replay and
+was stopped afterwards. `x86_64-elf-gcc` remained absent. No timer ratio left
+the band, so the standalone PIT probe was not required.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Toolchain check | `make CROSS= toolchain-check` | FAIL: `MISSING /home/ubuntu/opt/cross/bin/x86_64-elf-gcc`, `toolchain-check: 1 problem(s)`, make Error 1 | Linux diagnostic, `CROSS=` |
+| Host tests | `make CROSS= test-host` | PASS rc 0. Parser fixtures 25/25. GCC and Clang each 9 programs, 0 bad. Freestanding `ktest.h` check SKIPPED (no cross compiler) | Linux diagnostic, `CROSS=` |
+| Debug ISO | `make CROSS= KAMOS_DEBUG=1 all iso` | PASS rc 0. `headers-check: OK`. `grub-file` accepted the kernel | Linux diagnostic, `CROSS=` |
+| Release ISO | `make CROSS= KAMOS_DEBUG=0 all iso` | PASS rc 0. Same host checks | Linux diagnostic, `CROSS=` |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | PASS. `all` exit 33, `KTEST-END pass=50 fail=0 skip=0`, ratio 0.999005. `lock-rank` assertion `ke_lock.c:28`, exit 37 | Linux diagnostic, `CROSS=` |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | PASS. `all` exit 33, 50/50, ratio 1.000009. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | PASS. `all` exit 33, 50/50, ratio 1.000017. `lock-rank` `scenario fell_through`, exit 33 | Linux diagnostic, `CROSS=` |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | PASS. `all` exit 33, 50/50, ratio 0.998831. `lock-rank` `scenario fell_through`, exit 33 | Linux diagnostic, `CROSS=` |
+| Wave 2 oracles on every `all` cell | serial logs of the four cells | `mm live_faults` PASS at `0xffffa0ffffffe000`; `#PF` `present=1 write=1` then `present=0`; M16 `isr=0x1 wraps=3`; `ke nested_spinlocks PASS runs=1` | Linux diagnostic, `CROSS=` |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `nm --defined-only` on debug, release, no-seam | `MmInitializeKernel` and `KiPml4` count 1 in all three. `HalpTestHoldTimerEoi` count 1, 1, 0 | Linux diagnostic, `CROSS=`. Pinned-compiler W2-O10 remains open |
+
+Pinned-compiler acceptance was not obtained. The founder's WSL2 paste at
+`0e25df1` remains unverified. The 1 % timer criterion stays open for KVM or
+hardware.
+
+## Wave 2 CI cancellations, 2026-12-28
+
+GitHub CI, not a local replay. Two jobs hit their 30-minute limit while
+`toolchain/install-deps.sh` was still downloading packages from
+`azure.archive.ubuntu.com`. The kernel steps never started. Other jobs on the
+same runs finished `install-deps` in about one minute and passed.
+
+| Run | Job | Commit | Observed result |
+|---|---|---|---|
+| [52351523182](https://github.com/gerazayisti/kamos-nt/actions/runs/52351523182) | Build and boot (max, debug) | `bbf57cf` | Cancelled at 18:29 UTC during `apt-get`, last package `mingw-w64-x86-64-dev` |
+| [52365631838](https://github.com/gerazayisti/kamos-nt/actions/runs/52365631838) | Kernel build rules (fixture) | `0427563` | Cancelled at 19:41 UTC during `apt-get`, last package `gcc-mingw-w64-x86-64-posix` |
+| [52380198581](https://github.com/gerazayisti/kamos-nt/actions/runs/52380198581) | Build and boot (max, release) | `fdca5ba` | Cancelled at 21:19 UTC during `apt-get`. The mirror kept sending bytes: `cmake` 11.2 MB took about 8 minutes, then `gcc-mingw-w64-x86-64-posix` 35.4 MB was still downloading. Idle timeouts never fired. The same job on PR #10 finished `install-deps` in 51 seconds |
+
+The first follow-up retries apt and bounds each idle request. That did not
+stop the `fdca5ba` job: the transfer stayed alive and used the 45-minute
+limit. PR #10 and PR #11 were green on that same script.
+
+The next follow-up keeps the kernel oracles unchanged. On GitHub Actions,
+each apt attempt has an 8-minute wall clock. After the first failure the
+script retries from `archive.ubuntu.com`. A developer machine keeps the
+unbounded install. Linux diagnostic on this cloud VM, host packages already
+present: `./toolchain/install-deps.sh` exited 0; with `GITHUB_ACTIONS=true`
+and `KAMOS_APT_TIMEOUT=1` the script retried three times and exited 1.
+A persistent apt failure still fails the job.
+
+The follow-up runs were green: [52388546082](https://github.com/gerazayisti/kamos-nt/actions/runs/52388546082) on `bab3d90`, [52388553229](https://github.com/gerazayisti/kamos-nt/actions/runs/52388553229) on `46b3da0`, and [52388552970](https://github.com/gerazayisti/kamos-nt/actions/runs/52388552970) on `b17a949`. Each run reported 16 of 16 checks successful.
+
+## Wave 2 Linux diagnostic at the stack tip, 2026-12-29
+
+Clean detached worktree at `b17a94911ead3fa55f5c5ec17bf4f7c5ef94396c`.
+Ubuntu 24.04 Linux cloud VM, **not WSL2** and not hardware. QEMU 8.2.2 TCG.
+Builds used host GCC 13.3.0 with `CROSS=`. `x86_64-elf-gcc` was absent and
+was not installed. `x86_64-elf-ld` 2.47 was present from an earlier stopped
+toolchain attempt and was not used. Timer band left at 0.98–1.02. This is
+not an A10 replay, not a gate signature, and not a merge authorization.
+
+| Criterion | Command | Observed result | Label |
+|---|---|---|---|
+| Toolchain check | `make CROSS= toolchain-check` | FAIL: `MISSING /home/ubuntu/opt/cross/bin/x86_64-elf-gcc`, `toolchain-check: 1 problem(s)`, rc 2 | Linux diagnostic, `CROSS=` |
+| Host tests | `make CROSS= test-host` | PASS rc 0. Parser fixtures 25/25. GCC and Clang each 9 programs, 0 bad. Freestanding `ktest.h` check SKIPPED | Linux diagnostic, `CROSS=` |
+| Debug ISO | `make CROSS= KAMOS_DEBUG=1 all iso` | PASS rc 0. `headers-check: OK` | Linux diagnostic, `CROSS=` |
+| Release ISO | `make CROSS= KAMOS_DEBUG=0 all iso` | PASS rc 0. `headers-check: OK` | Linux diagnostic, `CROSS=` |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | PASS rc 0. `all` exit 33, ratio 0.999619. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | PASS rc 0. `all` exit 33, ratio 0.989890. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | First pass FAIL: `all` exit 35, `KTEST timer end FAIL` at `test_irql.c:526`, `tsc_hz` min 2399581886 max 2916681984, 43 of 91 calibration windows ignored, host ratio 0.981731 still inside 0.98–1.02, `KTEST-END pass=49 fail=1`. Three later `all` reruns PASS, ratios 0.999728, 0.997840, 0.999446. A later full cell PASS, `all` ratio 0.999960 | Linux diagnostic, `CROSS=`. Failure kept |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | PASS rc 0. `all` exit 33, ratio 0.999929. `lock-rank` exit 33 | Linux diagnostic, `CROSS=` |
+| Wave 2 oracles on the passing `all` cells | serial logs | `mm live_faults` PASS; M16 `isr=0x1 wraps=3`; `ke nested_spinlocks PASS runs=1` | Linux diagnostic, `CROSS=` |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `nm --defined-only` on debug, release, no-seam | `MmInitializeKernel` and `KiPml4` count 1 in all three. `HalpTestHoldTimerEoi` count 1, 1, 0 | Linux diagnostic, `CROSS=`. Pinned-compiler W2-O10 remains open |
+
+The first `timer end` failure is a guest check that ticks ran ahead of the
+TSC clock by more than 1 %. The host ratio stayed inside the band. The
+threshold was not changed.
+
+## Wave 2 founder scenario paste, 2026-12-29
+
+These three lines were pasted by the founder at 07:26 Africa/Douala. This
+agent did not run them. The paste has no `git rev-parse HEAD`, no `uname`,
+no `make test-host`, no W2-O10 symbols, and no earlier scenario lines. Host
+type and commit are therefore unknown. They remain unverified until A10
+replays them from a clean checkout. This is not a Wave 2 gate and not a
+merge authorization.
+
+`tests/hal/run-scenarios.sh` prints only the last three lines of each
+scenario, then the overall verdict. With no scenario argument it runs `all`
+and every other manifest, sorted by name. The last name is `pf-offbyone`,
+whose manifest requires QEMU exit 37 and a bug check. Exit 37 on that last
+boot is the expected stop, not a failed `all` boot. `all` still requires
+exit 33 and the 0.98–1.02 timer band. The overall `PASS` line is printed
+only when every scenario in that invocation held.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Release / max, last lines only | inferred `tests/hal/run-scenarios.sh release max` from the final line; command itself not pasted | `qemu exit code: 37`; `VERDICT PASS (build/release/kamos.iso)`; `run-scenarios (release, max): PASS` | unverified. Commit, host, `all` exit, timer ratio, `make test-host` and W2-O10 were not in the paste |
+
+## Wave 2 founder WSL2 full W2-09 and W2-O10 paste, 2026-12-29
+
+These outputs were pasted by the founder from their Ubuntu 24.04 WSL2 session at
+`~/src/kamos-nt` (`DESKTOP-G31R15N`). This agent did not run them and has no
+access to the founder's WSL2 host. They remain `unverified` until A10 replays
+them from a clean checkout. This is not a Wave 2 gate, not an A10 sign-off, and
+not a merge authorization; `W2-11` stays **hold merge**.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Identity | `git rev-parse HEAD`; `git status -s`; `uname -a` | `0e25df1f31a706f6b67f48d5eff472dd22160aae`; clean status (no lines printed); `Linux DESKTOP-G31R15N 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64` | unverified |
+| Toolchain | `make toolchain-check`; version queries | `toolchain-check: OK`. `x86_64-elf-gcc` 16.2.0, `x86_64-elf-ld` 2.47.20260726, `nasm` 2.16.01, `grub-mkrescue` 2.12-1ubuntu7.3, `xorriso` 1.5.6, `mformat` 4.0.43, `gdb` 15.1, `make` 4.3, `tar` 1.35, `readelf` 2.42, `python3` 3.12.3, `clang` 18.1.3, `lld-link` 18.1.3, `x86_64-w64-mingw32-gcc` 13-win32, QEMU 8.2.2 (`1:8.2.2+ds-0ubuntu1.20`) | unverified |
+| Host tests | `make test-host` | `test-host: PASS`. Parser fixtures 25/25. GCC 13.3.0: 3/3 canaries killed (`rc=98`/`98`/`99`), positive control OK, 9 programs (0 bad), negative program OK. Clang 18.1.3: 3/3 canaries killed (`rc=98`/`98`/`98`), positive control OK, 9 programs (0 bad), negative program OK. Same counts on both: `test_ktest_selftest` pass=4 fail=0 skip=1, `test_bootinfo` 15, `test_fixup` 4, `test_format` 5, `test_frames` 10, `test_pagetable` 9, `test_pool` 9, `test_random` 1, `test_space` 6. Freestanding `ktest.h`: compiles with kernel flags, undefined symbols `kt_sink` | unverified |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) builds | `make KAMOS_DEBUG=1 all iso`; `make KAMOS_DEBUG=0 all iso`; `make BUILD=build/no-seam KAMOS_DEBUG=0 KAMOS_KTEST=0 all` | `headers-check: OK` on all three. Both test ISOs printed `make: Nothing to be done for 'iso'` (existing ISOs reused, not rebuilt after `clean`) | unverified |
+| W2-O10 symbols | `~/opt/cross/bin/x86_64-elf-nm --defined-only` with exact awk match on `MmInitializeKernel`, `KiPml4`, `HalpTestHoldTimerEoi` | `build/debug/kernel.elf`: `HalpTestHoldTimerEoi` (`ffffffff801267c0 B`), `KiPml4` (`ffffffff80114000 B`), `MmInitializeKernel` (`ffffffff8010a6c5 T`). `build/release/kernel.elf`: `HalpTestHoldTimerEoi` (`ffffffff801277c0 B`), `KiPml4` (`ffffffff80115000 B`), `MmInitializeKernel` (`ffffffff8010b1e0 T`). `build/no-seam/kernel.elf`: `KiPml4` (`ffffffff80115000 B`), `MmInitializeKernel` (`ffffffff8010aee0 T`), `HalpTestHoldTimerEoi` absent (counts 1, 1, 0) | unverified |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | `run-scenarios (debug, qemu64): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.000629 s`, host `9.991604 s`, ratio `1.000903` (allowed 0.98..1.02). `assert` (`ASSERTION_FAILED P1=0xa3`), `df` (`DOUBLE_FAULT P1=0xffffffff80103ef7 P4=0xffffffff80123f60`), `fixup-nonpf` (`UNHANDLED_EXCEPTION P1=0x0 P2=0xffffffff80103e29`), `irql-lower-section` (`P1=0x5d`), `irql-lower-up` (`P1=0x5c`), `irql-raise-down` (`P1=0x23`), `lock-rank` (`P1=0x1c`), `pf-device` (`P1=0xe P2=0xffffffff80103e46 P4=0xffff900000000038`), `pf-nofixup` (`P4=0xffff900000000018`), `pf-offbyone` (`P4=0xffff900000000028`): all exit 37 | unverified |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | `run-scenarios (debug, max): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.005902 s`, host `9.991349 s`, ratio `1.001457`. Same 10 fault/assert stop lines and exit 37 verdicts as `debug/qemu64` | unverified |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | `run-scenarios (release, qemu64): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.001256 s`, host `10.031433 s`, ratio `0.996992`. `assert`, `irql-lower-section`, `irql-lower-up`, `irql-raise-down`, `lock-rank`: `KTEST-END pass=1 fail=0 skip=0`, exit 33. `df` (`P1=0xffffffff80103e97 P4=0xffffffff80124f60`), `fixup-nonpf` (`P2=0xffffffff80103dc9`), `pf-device`/`pf-nofixup`/`pf-offbyone` (`P2=0xffffffff80103de6`, same `P4` values): exit 37 | unverified |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | `run-scenarios (release, max): PASS` (11/11 `VERDICT PASS`). `all`: exit 33, guest `10.000319 s`, host `10.001536 s`, ratio `0.999878`. Same exit codes and stop lines as `release/qemu64` | unverified |
+
+Caveats preserved from the pasted log:
+- `build/debug/kamos.iso` and `build/release/kamos.iso` were already present (`Nothing to be done for 'iso'`), not rebuilt from `make clean`.
+- `run-scenarios.sh` prints summaries only, so raw `serial.log` lines (`MM ready`, the six `mm` cases, `pic spurious7_irq0_in_service`, `ke nested_spinlocks`, and `KTEST-END pass=...` for `all`) were not pasted; `VERDICT PASS` enforces `tests/hal/all.manifest`.
+- The four WSL2/TCG ratios (`0.996992` to `1.001457`) lie inside `0.98..1.02` (and within ±0.31%), but the 1 % timer criterion stays open for KVM or hardware (`M-HW`).
+- `W2-11` (**hold merge**) is unaffected; no code change and no merge.
+
+## Wave 2 W2-O10 pinned-compiler CI run, 2026-12-29
+
+GitHub Actions CI run [`52598141163`](https://github.com/gerazayisti/kamos-nt/actions/runs/52598141163) on PR #15 (`agent/a02/p2-w2-o10-ci`, commit `8a5a0c7544d386424c334c783622680226fc1419`, merged into `cursor/wave2-mm-kernel-c354` at `2d5ec30`). All **16 of 16** jobs succeeded. This is pinned-compiler CI evidence, **not** an independent local A10 replay, **not** WSL2, and **not** KVM or hardware timer verification.
+
+| Criterion | Command (job `Kernel build rules (fixture)`, ID `162763293666`) | Observed result | Label |
+|---|---|---|---|
+| Toolchain check | `make toolchain-check CROSS=x86_64-elf-` | `OK x86_64-elf-gcc x86_64-elf-gcc (GCC) 16.2.0`; `OK x86_64-elf-ld GNU ld (GNU Binutils) 2.47.20260726`; `toolchain-check: OK` | CI only (pinned cross compiler) |
+| W2-O10 selftest | `tools/ci/check-w2-o10.sh --selftest` | `check-w2-o10 selftest: PASS` | CI only (pinned cross compiler) |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `CROSS=x86_64-elf- tools/ci/check-w2-o10.sh` | `build/debug/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1`; `build/release/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1`; `build/no-seam/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=0`; `check-w2-o10: PASS` | CI only (pinned cross compiler) |
+| Full matrix | All 16 jobs in run `52598141163` | 16/16 `success` (`Cross toolchain`, `Host unit tests`, `Licence headers`, `Static analysis and format`, `Reproducible build` debug/release, `Build and boot` 4 cells, `HAL scenarios` 4 cells, `Kernel build rules`, `negative-selftest`) | CI only (pinned cross compiler) |

@@ -1,7 +1,8 @@
 # Memory manager (MM)
 
-Owner: A04. Status: frame allocator, page tables, address spaces and pool are `Tested (host)`;
-kernel stacks and the user-copy fixup are `Designed`. Nothing here is `Tested (QEMU)`.
+Owner: A04. Status: frame allocator, page tables, address spaces and pool are `Tested (host)`.
+Wave 2 adds the kernel bootstrap (`MmInitializeKernel`): adopt the boot CR3, build the direct
+map, start the pool. Kernel stacks and the user-copy fixup stay `Designed`.
 Sources: `ntoskrnl/mm/`, `arch/x86_64/mm/pte.h`. Tests: `tests/mm/host/`. Contract: `sdk/include/kamos/mm.h`
 and ADR-0005 (address-space layout).
 
@@ -13,6 +14,21 @@ All code in `ntoskrnl/mm/` reaches the machine only through `MM_HW_OPS` (`mm_hw.
 poisoning). The host tests supply a simulated physical memory and a lock-order checker; A03's kernel
 supplies `mov cr3`, `invlpg`, the direct map and the real locks. Every `Mi*` function takes an explicit
 `MM_CONTEXT`; the public `Mm*` wrappers (`mm_api.c`) use one global context set once at boot.
+
+### Wave 2 bootstrap limits
+
+`MmInitializeKernel` adopts the boot root; it does not replace the low identity mappings.
+It reserves the image and the exact validated Multiboot2 extent. While building tables,
+the highest usable frame must be below 4 GiB (otherwise `MM_BOOT_TOO_MANY_FRAMES`).
+The direct map uses NX pages and keeps the image below `__data_start_phys` read-only.
+Once it is live, the PFN array and bitmap move to direct-map pointers, not new storage.
+
+This is a single-CPU, pre-scheduler path. Kernel MM lock slots track nested acquisitions,
+not persistent thread ownership. Pool growth and releasing large blocks require PASSIVE_LEVEL;
+the provider reclaims virtual space only at the top of the allocation window. Do not use
+it from deferred work. Before scheduling, replace the boot locks, make nonpaged pool
+growth and release safe at DISPATCH_LEVEL, and move remaining low-address users (including
+VGA and the boot tests) before removing the identity map.
 
 ## 2. Physical memory
 
