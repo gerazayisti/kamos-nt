@@ -320,3 +320,14 @@ Caveats preserved from the pasted log:
 - `run-scenarios.sh` prints summaries only, so raw `serial.log` lines (`MM ready`, the six `mm` cases, `pic spurious7_irq0_in_service`, `ke nested_spinlocks`, and `KTEST-END pass=...` for `all`) were not pasted; `VERDICT PASS` enforces `tests/hal/all.manifest`.
 - The four WSL2/TCG ratios (`0.996992` to `1.001457`) lie inside `0.98..1.02` (and within ±0.31%), but the 1 % timer criterion stays open for KVM or hardware (`M-HW`).
 - `W2-11` (**hold merge**) is unaffected; no code change and no merge.
+
+## Wave 2 W2-O10 pinned-compiler CI run, 2026-12-29
+
+GitHub Actions CI run [`52598141163`](https://github.com/gerazayisti/kamos-nt/actions/runs/52598141163) on PR #15 (`agent/a02/p2-w2-o10-ci`, commit `8a5a0c7544d386424c334c783622680226fc1419`, merged into `cursor/wave2-mm-kernel-c354` at `2d5ec30`). All **16 of 16** jobs succeeded. This is pinned-compiler CI evidence, **not** an independent local A10 replay, **not** WSL2, and **not** KVM or hardware timer verification.
+
+| Criterion | Command (job `Kernel build rules (fixture)`, ID `162763293666`) | Observed result | Label |
+|---|---|---|---|
+| Toolchain check | `make toolchain-check CROSS=x86_64-elf-` | `OK x86_64-elf-gcc x86_64-elf-gcc (GCC) 16.2.0`; `OK x86_64-elf-ld GNU ld (GNU Binutils) 2.47.20260726`; `toolchain-check: OK` | CI only (pinned cross compiler) |
+| W2-O10 selftest | `tools/ci/check-w2-o10.sh --selftest` | `check-w2-o10 selftest: PASS` | CI only (pinned cross compiler) |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `CROSS=x86_64-elf- tools/ci/check-w2-o10.sh` | `build/debug/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1`; `build/release/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1`; `build/no-seam/kernel.elf`: `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=0`; `check-w2-o10: PASS` | CI only (pinned cross compiler) |
+| Full matrix | All 16 jobs in run `52598141163` | 16/16 `success` (`Cross toolchain`, `Host unit tests`, `Licence headers`, `Static analysis and format`, `Reproducible build` debug/release, `Build and boot` 4 cells, `HAL scenarios` 4 cells, `Kernel build rules`, `negative-selftest`) | CI only (pinned cross compiler) |
