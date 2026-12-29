@@ -273,3 +273,24 @@ not an A10 replay, not a gate signature, and not a merge authorization.
 The first `timer end` failure is a guest check that ticks ran ahead of the
 TSC clock by more than 1 %. The host ratio stayed inside the band. The
 threshold was not changed.
+
+## Wave 2 founder scenario paste, 2026-12-29
+
+These three lines were pasted by the founder at 07:26 Africa/Douala. This
+agent did not run them. The paste has no `git rev-parse HEAD`, no `uname`,
+no `make test-host`, no W2-O10 symbols, and no earlier scenario lines. Host
+type and commit are therefore unknown. They remain unverified until A10
+replays them from a clean checkout. This is not a Wave 2 gate and not a
+merge authorization.
+
+`tests/hal/run-scenarios.sh` prints only the last three lines of each
+scenario, then the overall verdict. With no scenario argument it runs `all`
+and every other manifest, sorted by name. The last name is `pf-offbyone`,
+whose manifest requires QEMU exit 37 and a bug check. Exit 37 on that last
+boot is the expected stop, not a failed `all` boot. `all` still requires
+exit 33 and the 0.98–1.02 timer band. The overall `PASS` line is printed
+only when every scenario in that invocation held.
+
+| Criterion | Command | Observed result | Verified by A10 |
+|---|---|---|---|
+| Release / max, last lines only | inferred `tests/hal/run-scenarios.sh release max` from the final line; command itself not pasted | `qemu exit code: 37`; `VERDICT PASS (build/release/kamos.iso)`; `run-scenarios (release, max): PASS` | unverified. Commit, host, `all` exit, timer ratio, `make test-host` and W2-O10 were not in the paste |
