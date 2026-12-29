@@ -244,4 +244,32 @@ script retries from `archive.ubuntu.com`. A developer machine keeps the
 unbounded install. Linux diagnostic on this cloud VM, host packages already
 present: `./toolchain/install-deps.sh` exited 0; with `GITHUB_ACTIONS=true`
 and `KAMOS_APT_TIMEOUT=1` the script retried three times and exited 1.
-A persistent apt failure still fails the job. The new GitHub run is pending.
+A persistent apt failure still fails the job.
+
+The follow-up runs were green: [52388546082](https://github.com/gerazayisti/kamos-nt/actions/runs/52388546082) on `bab3d90`, [52388553229](https://github.com/gerazayisti/kamos-nt/actions/runs/52388553229) on `46b3da0`, and [52388552970](https://github.com/gerazayisti/kamos-nt/actions/runs/52388552970) on `b17a949`. Each run reported 16 of 16 checks successful.
+
+## Wave 2 Linux diagnostic at the stack tip, 2026-12-29
+
+Clean detached worktree at `b17a94911ead3fa55f5c5ec17bf4f7c5ef94396c`.
+Ubuntu 24.04 Linux cloud VM, **not WSL2** and not hardware. QEMU 8.2.2 TCG.
+Builds used host GCC 13.3.0 with `CROSS=`. `x86_64-elf-gcc` was absent and
+was not installed. `x86_64-elf-ld` 2.47 was present from an earlier stopped
+toolchain attempt and was not used. Timer band left at 0.98–1.02. This is
+not an A10 replay, not a gate signature, and not a merge authorization.
+
+| Criterion | Command | Observed result | Label |
+|---|---|---|---|
+| Toolchain check | `make CROSS= toolchain-check` | FAIL: `MISSING /home/ubuntu/opt/cross/bin/x86_64-elf-gcc`, `toolchain-check: 1 problem(s)`, rc 2 | Linux diagnostic, `CROSS=` |
+| Host tests | `make CROSS= test-host` | PASS rc 0. Parser fixtures 25/25. GCC and Clang each 9 programs, 0 bad. Freestanding `ktest.h` check SKIPPED | Linux diagnostic, `CROSS=` |
+| Debug ISO | `make CROSS= KAMOS_DEBUG=1 all iso` | PASS rc 0. `headers-check: OK` | Linux diagnostic, `CROSS=` |
+| Release ISO | `make CROSS= KAMOS_DEBUG=0 all iso` | PASS rc 0. `headers-check: OK` | Linux diagnostic, `CROSS=` |
+| Debug / qemu64, full set | `tests/hal/run-scenarios.sh debug qemu64` | PASS rc 0. `all` exit 33, ratio 0.999619. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Debug / max, full set | `tests/hal/run-scenarios.sh debug max` | PASS rc 0. `all` exit 33, ratio 0.989890. `lock-rank` exit 37 | Linux diagnostic, `CROSS=` |
+| Release / qemu64, full set | `tests/hal/run-scenarios.sh release qemu64` | First pass FAIL: `all` exit 35, `KTEST timer end FAIL` at `test_irql.c:526`, `tsc_hz` min 2399581886 max 2916681984, 43 of 91 calibration windows ignored, host ratio 0.981731 still inside 0.98–1.02, `KTEST-END pass=49 fail=1`. Three later `all` reruns PASS, ratios 0.999728, 0.997840, 0.999446. A later full cell PASS, `all` ratio 0.999960 | Linux diagnostic, `CROSS=`. Failure kept |
+| Release / max, full set | `tests/hal/run-scenarios.sh release max` | PASS rc 0. `all` exit 33, ratio 0.999929. `lock-rank` exit 33 | Linux diagnostic, `CROSS=` |
+| Wave 2 oracles on the passing `all` cells | serial logs | `mm live_faults` PASS; M16 `isr=0x1 wraps=3`; `ke nested_spinlocks PASS runs=1` | Linux diagnostic, `CROSS=` |
+| [W2-O10](oracles-wave2.md#w2-o10-timer-eoi-test-switch) symbols | `nm --defined-only` on debug, release, no-seam | `MmInitializeKernel` and `KiPml4` count 1 in all three. `HalpTestHoldTimerEoi` count 1, 1, 0 | Linux diagnostic, `CROSS=`. Pinned-compiler W2-O10 remains open |
+
+The first `timer end` failure is a guest check that ticks ran ahead of the
+TSC clock by more than 1 %. The host ratio stayed inside the band. The
+threshold was not changed.
