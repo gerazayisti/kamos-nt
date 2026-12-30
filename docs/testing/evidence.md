@@ -404,3 +404,112 @@ Caveats and scope limits preserved:
 - `debug` / `qemu64` only for KE C7 (`release` and `max` were not dispatched in this run).
 - `global shared Held[]/Depth` mutates `#if KAMOS_DEBUG` tracking (`ntoskrnl/ke/ke_lock.c:14-61`, `ntoskrnl/ke/ke_internal.h:59-62`), so that mutation is **debug-only**.
 - `disable wrong-owner mutex stop` (`tests/ke/mutation-check.sh:55`) removes `ASSERT(Mutex->Owner == self);` and turns `if (Mutex->Owner != self)` into `if (0)` at `ntoskrnl/ke/ke_wait.c:179-180`, leaving `KiCheckLockRelease(Mutex);` (`ntoskrnl/ke/ke_wait.c:185`, `#if KAMOS_DEBUG` in `ntoskrnl/ke/ke_lock.c:43-53`) active in debug. The summary shows `qemu exit code: 37` and that the expected `Mutex->Owner == self` assertion line did not match; raw `scenario-mutex-wrong-owner-qemu64.log.out` was not uploaded as an artifact, so the secondary stop line inside QEMU is not quoted. The `release` path (no `KiCheckLockRelease`) was not exercised by this run.
+
+## Wave 2 W2-18 CI runs, 2026-12-30
+
+PR #29 (`agent/a04/w2-18-retire-idmap`, head `42bcee943ca350f3b1d91b391e9d8c3311f961a3`) merged into `main` at `884a302eee98fc2e142912305519731775471486`. Evidence below is **CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay (`W2-18` C8 replay and mutations remain open). Timer band `0.98..1.02` unchanged.
+
+| Criterion | Run / commit | Observed result | Label |
+|---|---|---|---|
+| PR #29 full matrix | [`52723086443`](https://github.com/gerazayisti/kamos-nt/actions/runs/52723086443) (`42bcee9`) | 16/16 `success`. `Kernel build rules (fixture)` (job `163180355076`): `toolchain-check: OK`, `check-w2-o10 selftest: PASS`, `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1, 1, 0`, `check-w2-o10: PASS` | CI only (Linux) |
+| Post-merge `main` CI | [`52725320677`](https://github.com/gerazayisti/kamos-nt/actions/runs/52725320677) (`884a302`) | 16/16 `success` (`completed`, covers `884a302` including PR #31 `f0f8ec2` and PR #32 `a1c2e88`) | CI only (Linux) |
+| `all` timer ratios (`52723086443`) | `HAL scenarios` (4 cells) | `qemu64/debug` (`163180355959`): `ratio timer start->end: guest 10.000158 s, host 10.000455 s, ratio 0.999970 (allowed 0.98..1.02)`; `max/debug` (`163180356301`): `guest 10.000215 s, host 10.000708 s, ratio 0.999951`; `qemu64/release` (`163180403083`): `guest 10.000231 s, host 10.000476 s, ratio 0.999976`; `max/release` (`163180355627`): `guest 10.000411 s, host 10.000451 s, ratio 0.999996` | CI only (Linux, TCG) |
+
+Verbatim excerpts from run `52723086443` downloaded scenario artifacts across all 4 cells (`qemu64-debug`, `max-debug`, `qemu64-release`, `max-release`):
+
+```text
+# All 4 cells (scenario-all-*.log; smap=0 on qemu64, smap=1 on max; wait/delay timings vary per cell):
+KTEST map identity_removed PASS vga=0xffffc00000000000
+KTEST ke nested_spinlocks PASS runs=1
+KTEST mm frame_roundtrip PASS page=0x34a000
+KTEST mm direct_map PASS
+KTEST mm pool_tag PASS
+KTEST mm translate_image PASS
+KTEST mm live_mapping PASS
+KTEST mm live_faults PASS va=0xffffa0ffffffe000
+KTEST mm kernel_stack PASS top=0xffffb00000205000
+KTEST mm user_copy PASS smap=0   # qemu64-debug, qemu64-release (smap=1 on max-debug, max-release)
+KTEST mm pool_dispatch PASS
+KTEST-END pass=59 fail=0 skip=0
+
+# All 4 cells (scenario-lifecycle-10k-*.log):
+KTEST sched lifecycle_10k PASS cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0
+KTEST-END pass=1 fail=0 skip=0
+
+# idmap-removed — qemu64-debug and max-debug (scenario-idmap-removed-*.log):
+scenario idmap-removed: reading retired identity-mapped VGA address
+EXC v=14 err=0x0 rip=0xffffffff80105805 cs=0x8 rflags=0x202 rsp=0xffffffff80137f10 cr2=0x00000000000b8000 irql=0 name=PF action=stop
+EXC-PF cr2=0x00000000000b8000 present=0 write=0 user=0 rsvd=0 fetch=0
+KAMOS STOP 0x00000002 UNHANDLED_EXCEPTION P1=0xe P2=0xffffffff80105805 P3=0x0 P4=0xb8000
+
+# idmap-removed — qemu64-release and max-release (scenario-idmap-removed-*.log):
+scenario idmap-removed: reading retired identity-mapped VGA address
+EXC v=14 err=0x0 rip=0xffffffff80106787 cs=0x8 rflags=0x202 rsp=0xffffffff80137f00 cr2=0x00000000000b8000 irql=0 name=PF action=stop
+EXC-PF cr2=0x00000000000b8000 present=0 write=0 user=0 rsvd=0 fetch=0
+KAMOS STOP 0x00000002 UNHANDLED_EXCEPTION P1=0xe P2=0xffffffff80106787 P3=0x0 P4=0xb8000
+```
+
+`boot-*/serial.log` on all 4 cells likewise printed `KTEST map identity_removed PASS vga=0xffffc00000000000` and `KTEST-END pass=59 fail=0 skip=0`. C8 mutation checks (skip `pml4[0] = 0`; omit `HalpSetVgaBase`) and local A10 replay remain open.
+
+## Wave 2 RFC-0003 CI runs, 2026-12-30
+
+PR #31 (`agent/a04/rfc-0003-lock-rank`, head `15fb229a1dd4a24728ea0ba1fce86d272182dc16`) merged into `main` at `f0f8ec276908e16f1391b0f5d7f7e79838fb12d3`. Evidence below is **CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay.
+
+| Criterion | Run / commit | Observed result | Label |
+|---|---|---|---|
+| Preserved failed run | [`52723574753`](https://github.com/gerazayisti/kamos-nt/actions/runs/52723574753) (`42b46ed`) | 8/16 `success`, 8/16 `failure` (all 4 `Build and boot` + all 4 `HAL scenarios` jobs). Stopped inside `mm user_copy` right after `KTEST mm kernel_stack PASS` because mapping a user-half VA in `KernelSpace` passed `Kernel=false` to `MiLockSpace`, taking `LOCK_RANK_ADDRESS_SPACE` (`0x1e` / 30) instead of `LOCK_RANK_KERNEL_SPACE` (40). Fixed in `15fb229` (`Kernel \|\| Space->IsKernel` + `test_pagetable.c` regression) | CI only (Linux; failure preserved) |
+| Green PR #31 run | [`52724532102`](https://github.com/gerazayisti/kamos-nt/actions/runs/52724532102) (`15fb229`) | 16/16 `success`. `Kernel build rules (fixture)` (`163178559360`): `toolchain-check: OK`, `check-w2-o10 selftest: PASS`, `check-w2-o10: PASS`. `boot-*/serial.log`: `KTEST-END pass=59 fail=0 skip=0` (`smap=0` `qemu64`, `smap=1` `max`) | CI only (Linux) |
+| `all` timer ratios (`52724532102`) | `HAL scenarios` (4 cells) | `qemu64/debug` (`163178559519`): `guest 10.000146 s, host 10.000603 s, ratio 0.999954`; `max/debug` (`163178559493`): `guest 10.000186 s, host 10.000536 s, ratio 0.999965`; `qemu64/release` (`163178559506`): `guest 10.000184 s, host 10.000414 s, ratio 0.999977`; `max/release` (`163178559550`): `guest 10.000111 s, host 10.000424 s, ratio 0.999969` (allowed `0.98..1.02`) | CI only (Linux, TCG) |
+| Post-merge `main` CI | [`52724922786`](https://github.com/gerazayisti/kamos-nt/actions/runs/52724922786) (`f0f8ec2`) | `cancelled` (superseded by subsequent merge `884a302` / green run `52725320677`) | CI only (Linux; cancelled) |
+
+Verbatim failure lines from preserved failed run `52723574753`:
+
+```text
+# scenario-all-*.log (qemu64-debug and max-debug; stopped after kernel_stack, before mm user_copy printed PASS):
+KTEST mm live_faults PASS va=0xffffa0ffffffe000
+KTEST mm kernel_stack PASS top=0xffffb00000205000
+KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x1e P2=0xffffffff8012f0c8 P3=0x0 P4=0x0
+
+# scenario-all-*.log (qemu64-release and max-release):
+KTEST mm live_faults PASS va=0xffffa0ffffffe000
+KTEST mm kernel_stack PASS top=0xffffb00000205000
+KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x1e P2=0xffffffff8012edc8 P3=0x0 P4=0x0
+
+# Build and boot (qemu64, debug) (job 163175268280):
+--- qemu exit code: 37 ---
+PROBLEM: exit code 37, the manifest expects 33 (tests passed)
+PROBLEM: exit 33 but no KTEST-END line
+VERDICT FAIL (build/debug/serial.log): 2 problem(s)
+
+# HAL scenarios (qemu64, debug) (job 163175268319):
+PROBLEM: no serial line matches /^EXC v=14 err=0x2 rip=0x[0-9a-f]{16} cs=0x8 rflags=0x[0-9a-f]+ rsp=0x[0-9a-f]{16} cr2=0x0000008000000000 irql=0 name=PF action=resume$/
+PROBLEM: forbidden line /KAMOS STOP/: 'KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x1e P2=0xffffffff8012f0c8 P3=0x0 P4=0x0'
+VERDICT FAIL (build/debug/kamos.iso): 13 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-qemu64.log.out)
+```
+
+Verbatim `mm` and summary lines from green run `52724532102` (all 4 cells):
+
+```text
+KTEST mm frame_roundtrip PASS page=0x348000   # debug (page=0x347000 on release)
+KTEST mm direct_map PASS
+KTEST mm pool_tag PASS
+KTEST mm translate_image PASS
+KTEST mm live_mapping PASS
+KTEST mm live_faults PASS va=0xffffa0ffffffe000
+KTEST mm kernel_stack PASS top=0xffffb00000205000
+KTEST mm user_copy PASS smap=0   # qemu64 (smap=1 on max)
+KTEST mm pool_dispatch PASS
+KTEST-END pass=59 fail=0 skip=0
+KTEST sched lifecycle_10k PASS cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0
+KTEST-END pass=1 fail=0 skip=0
+```
+
+## W3-A07 C2 ADR amendments CI run, 2026-12-30
+
+PR #32 (`agent/a01/w3-a07-adr-amendments`, head `bd586815d3f2529c0570a30ff0796016ec4fffe8`, docs-only: ADR-0006, ADR-0013, threat model B2) merged into `main` at `a1c2e8854bfe00d720abbc7092fc0dd23282d1ea`. Evidence below is **CI only (Linux) — not WSL2 or hardware**. No Wave 3 kernel code is included.
+
+| Criterion | Run / commit | Observed result | Label |
+|---|---|---|---|
+| PR #32 full matrix | [`52724615290`](https://github.com/gerazayisti/kamos-nt/actions/runs/52724615290) (`bd58681`) | 16/16 `success`. `Kernel build rules (fixture)` (`163178837490`): `toolchain-check: OK`, `check-w2-o10 selftest: PASS`, `check-w2-o10: PASS`. `boot-*/serial.log`: `KTEST-END pass=59 fail=0 skip=0` (`smap=0` `qemu64`, `smap=1` `max`). Timer ratios: `qemu64/debug` `0.999976` (`10.000199`/`10.000442 s`), `max/debug` `0.999975` (`10.000193`/`10.000447 s`), `qemu64/release` `0.999977` (`10.000156`/`10.000384 s`), `max/release` `0.999966` (`10.000097`/`10.000439 s`) | CI only (Linux) |
+| Post-merge `main` CI | [`52725021190`](https://github.com/gerazayisti/kamos-nt/actions/runs/52725021190) (`a1c2e88`) | `cancelled` (superseded by subsequent merge `884a302` / green run `52725320677`) | CI only (Linux; cancelled) |
