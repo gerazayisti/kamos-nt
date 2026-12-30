@@ -343,3 +343,64 @@ PR #21 (`agent/a05/p4-w2-19-scheduler`) merged into `main` at `336395f`. Evidenc
 | Green PR #21 run | [`52700863809`](https://github.com/gerazayisti/kamos-nt/actions/runs/52700863809) (`ccbfd4a`) | 16/16 `success`. `toolchain-check: OK`, `check-w2-o10: PASS`. `all` (4 cells): `KTEST-END pass=59 fail=0 skip=0`, `user_copy smap=0` (`qemu64`) / `smap=1` (`max`). `lifecycle-10k` (4 cells): `cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0`. `mutex-wrong-owner`: debug `ASSERT FAILED: Mutex->Owner == self at ntoskrnl/ke/ke_wait.c:179` (exit 37); release `KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0xffffffff80136ec0 P2=0xffffffff8012dde0 P3=0xffffa00000000e20 P4=0x0` (exit 37) | CI only (pinned cross compiler) |
 | Timer ratios (`52700863809`) | `HAL scenarios` (4 cells) | `qemu64/debug`: `0.999972` (10.000235 / 10.000519 s); `max/debug`: `0.999949` (10.000102 / 10.000608 s); `qemu64/release`: `0.999944` (10.000154 / 10.000715 s); `max/release`: `0.999952` (10.000102 / 10.000587 s). Band `0.98..1.02` unchanged | CI only (TCG, not `M-HW`) |
 | Post-merge PR #20 `main` CI | [`52699488944`](https://github.com/gerazayisti/kamos-nt/actions/runs/52699488944) (`a77f884`) | `success` (`2m2s`) | CI only (pinned cross compiler) |
+
+## Wave 2 mutation checks CI run, 2026-12-30
+
+GitHub Actions [`Mutation checks` run `52721717522`](https://github.com/gerazayisti/kamos-nt/actions/runs/52721717522) on `main` (`workflow_dispatch`, commit `4cc80ca974640201d0ae176f05328d9ba4b7fa6b`, PR #28 merge; `createdAt` `2026-12-30T09:30:58Z`, conclusion `success`). Inputs: `profile=debug`, `cpu=qemu64`. **Evidence below is CI only (Linux GitHub runners, pinned cross compiler for KE; host GCC ASan/UBSan for MM)** — **not** WSL2, **not** KVM or hardware, and **not** an independent local A10 replay.
+
+| Job | ID / Artifact | Environment | Observed summary | Label |
+|---|---|---|---|---|
+| `MM mutation checks (host ASan/UBSan)` | Job `163168893576` / artifact `mm-mutation-log` (`18228407120`, `mm-mutation-check.log`) | `ubuntu-24.04` runner, `tests/mm/mutation-check.sh` | **8/8 MM mutations KILLED** (`success`, `09:31:02Z`–`09:32:10Z`) | CI only (Linux, host GCC ASan/UBSan) |
+| `KE W2-19 C7 mutation checks (qemu64, debug)` | Job `163168893901` / artifact `ke-mutation-log-qemu64-debug` (`18228887535`, `ke-mutation-check-debug-qemu64.log`, zip SHA-256 `8bde7571c9101df7d12ea8340f545c6b7a80d2dc7f5c13dba81b7f5bcab1935a`) | `ubuntu-24.04` runner, cache hit `cross-toolchain-Linux-34246ad2fca8c85ca07027e31499d11fdf03e001aa86fd0b94f07d45716d1fe9` (keyed on `toolchain/versions.txt`: `x86_64-elf-gcc` 16.2.0 / binutils 2.47; `make toolchain-check` not run separately in this job), `qemu-system-x86 1:8.2.2+ds-0ubuntu1.20` | **4/4 KE W2-19 C7 mutations KILLED** (`success`, `09:31:02Z`–`09:32:35Z`) | CI only (Linux, pinned cross compiler + QEMU TCG) |
+
+Verbatim lines from `mm-mutation-check.log`:
+
+```text
+KILLED    no W^X check  by: pagetable
+KILLED    no user-frame state check  by: pagetable
+KILLED    no rollback of leaves  by: pagetable
+KILLED    no pruning after rollback  by: pagetable random
+KILLED    no TLB invalidation  by: pagetable
+KILLED    address-space lock taken at rank 70  by: pagetable space random
+KILLED    double free not detected  by: frames space
+KILLED    pool trailer not checked  by: pool
+```
+
+Verbatim lines from `ke-mutation-check-debug-qemu64.log`:
+
+```text
+=== MUTATION: remove DPC drain cap (profile=debug, cpu=qemu64, scenario=all) ===
+KILLED    remove DPC drain cap  by: all
+PROBLEM: exit 33 but 1 FAIL line(s)
+PROBLEM: test dpc self_requeue_bounded is FAIL, expected PASS
+VERDICT FAIL (build/debug/kamos.iso): 3 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-qemu64.log.out)
+run-scenarios (debug, qemu64): FAIL
+=== MUTATION: global shared Held[]/Depth (profile=debug, cpu=qemu64, scenario=all) ===
+KILLED    global shared Held[]/Depth  by: all
+PROBLEM: forbidden line /KAMOS STOP/: 'KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x21 P2=0x0 P3=0x0 P4=0x0'
+PROBLEM: forbidden line /ASSERT FAILED/: 'ASSERT FAILED: self->Held[last].Rank < Rank || (self->Held[last].Rank == Rank && self->Held[last].Spin == Spin && self->Held[last].Address < (ULONG_PTR)Lock) at ntoskrnl/ke/ke_lock.c:33'
+VERDICT FAIL (build/debug/kamos.iso): 7 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-qemu64.log.out)
+run-scenarios (debug, qemu64): FAIL
+=== MUTATION: skip deferred stack reap (profile=debug, cpu=qemu64, scenario=lifecycle-10k) ===
+KILLED    skip deferred stack reap  by: lifecycle-10k
+PROBLEM: test sched lifecycle_10k is FAIL, expected PASS
+PROBLEM: no serial line matches /^KTEST sched lifecycle_10k PASS .*cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0$/
+VERDICT FAIL (build/debug/kamos.iso): 4 problem(s)
+scenario lifecycle-10k: FAIL (see build/debug/scenario-lifecycle-10k-qemu64.log.out)
+run-scenarios (debug, qemu64): FAIL
+=== MUTATION: disable wrong-owner mutex stop (profile=debug, cpu=qemu64, scenario=mutex-wrong-owner) ===
+KILLED    disable wrong-owner mutex stop  by: mutex-wrong-owner
+qemu exit code: 37
+PROBLEM: no serial line matches /^ASSERT FAILED: Mutex->Owner == self at ntoskrnl/ke/ke_wait\.c:[0-9]+$/
+VERDICT FAIL (build/debug/kamos.iso): 1 problem(s)
+scenario mutex-wrong-owner: FAIL (see build/debug/scenario-mutex-wrong-owner-qemu64.log.out)
+run-scenarios (debug, qemu64): FAIL
+mutation-check (debug, qemu64): ALL 4 KILLED
+```
+
+Caveats and scope limits preserved:
+- `debug` / `qemu64` only for KE C7 (`release` and `max` were not dispatched in this run).
+- `global shared Held[]/Depth` mutates `#if KAMOS_DEBUG` tracking (`ntoskrnl/ke/ke_lock.c:14-61`, `ntoskrnl/ke/ke_internal.h:59-62`), so that mutation is **debug-only**.
+- `disable wrong-owner mutex stop` (`tests/ke/mutation-check.sh:55`) removes `ASSERT(Mutex->Owner == self);` and turns `if (Mutex->Owner != self)` into `if (0)` at `ntoskrnl/ke/ke_wait.c:179-180`, leaving `KiCheckLockRelease(Mutex);` (`ntoskrnl/ke/ke_wait.c:185`, `#if KAMOS_DEBUG` in `ntoskrnl/ke/ke_lock.c:43-53`) active in debug. The summary shows `qemu exit code: 37` and that the expected `Mutex->Owner == self` assertion line did not match; raw `scenario-mutex-wrong-owner-qemu64.log.out` was not uploaded as an artifact, so the secondary stop line inside QEMU is not quoted. The `release` path (no `KiCheckLockRelease`) was not exercised by this run.
