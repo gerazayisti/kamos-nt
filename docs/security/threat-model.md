@@ -21,9 +21,9 @@ an entry in `docs/testing/evidence.md`.
 |---|---|---|
 | Kernel pointer or unmapped pointer passed to a system call | `MmCopyFromUser` and `MmCopyToUser` with fault recovery; no direct dereference | 3, 6 |
 | Double fetch of syscall arguments | Copy arguments once into kernel memory (ADR-0006) | 6 |
-| Non-canonical `RCX` on `sysretq` | Return with `iretq` when `RCX` is not canonical (ADR-0006) | 6 |
+| Non-canonical `RCX` on `sysretq` | Reject `Frame->Rip` (saved `RCX`) outside `[MI_USER_FIRST, MI_USER_LAST]` and terminate with `STATUS_ACCESS_VIOLATION` on the kernel stack before executing `sysretq` or `iretq`; reserve `iretq` fallback for valid canonical user-range `Frame->Rip` (ADR-0006, amended 2026-12-30) | 6 |
 | User code reads or writes kernel memory | Kernel half only mapped supervisor, SMEP and SMAP when CPUID reports them (ADR-0005) | 3 |
-| Stale FPU or SIMD state leaking between threads | Save and restore per thread, clear on first use | 6 |
+| Stale FPU or SIMD state leaking between threads | Phase 6 is GPR-only with `CR4.OSFXSR=0` (`#UD`) and `CR0.EM`/`CR0.TS` (`#NM`) containment (W3-A07 review, answer 8); defer per-thread `fxsave`/`fxrstor` and clear-on-first-use to Phase 10 before PE code runs | 6 (containment), 10 (full) |
 | Forged or reused system call number | Dispatch table bounds check, upper 32 bits of `rax` must be zero | 6 |
 
 ## B3. Handles and objects (Phases 5 and 7, owner A06)
