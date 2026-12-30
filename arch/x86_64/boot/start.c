@@ -5,6 +5,7 @@
 #include "../../../hal/halp.h"
 #include "../../../ntoskrnl/ke/ke_internal.h"
 #include "../../../ntoskrnl/mm/mm_kernel.h"
+#include "../../../ntoskrnl/ps/ps_kernel.h"
 
 ULONG KiBootMagic;
 ULONG KiBootMbiPhysical;
@@ -58,6 +59,7 @@ _Noreturn void KiStartKernel(ULONG MultibootMagic, ULONG MbiPhysical)
     kprintf("calibration: %lu outlier window(s) of 91 ignored\n", (unsigned long)HalpLostTicks);
     MmInitializeKernel(MbiPhysical, mbiSize);
     KeInitializeScheduler();
+    PspInitSyscallMsrs();
 
     KtMain();
 }
