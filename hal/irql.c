@@ -22,30 +22,6 @@ void HalSetDispatchInterruptHandler(HAL_DISPATCH_HANDLER Handler)
     DispatchHandler = Handler != NULL ? Handler : DefaultDispatchHandler;
 }
 
-KIRQL KeGetCurrentIrql(void)
-{
-    return HalpCurrentCpu()->Irql;
-}
-
-void KeRaiseIrql(KIRQL NewIrql, KIRQL *OldIrql)
-{
-    HALP_CPU *cpu = HalpCurrentCpu();
-    KIRQL     cur = cpu->Irql;
-
-    ASSERT(NewIrql >= cur);
-    ASSERT(NewIrql <= HIGH_LEVEL);
-    if (NewIrql < cur) {
-        NewIrql = cur; /* release build: never lower through Raise */
-    }
-    if (OldIrql != NULL) {
-        *OldIrql = cur;
-    }
-    if (NewIrql >= DEVICE_LEVEL && cur < DEVICE_LEVEL) {
-        __asm__ volatile("cli" : : : "memory");
-    }
-    cpu->Irql = NewIrql;
-}
-
 /*
  * Runs the dispatch software interrupt while it is pending. Preconditions: the level is already
  * below DISPATCH_LEVEL and no software interrupt is running. IF may be set or clear on entry and
@@ -82,29 +58,6 @@ void HalpDeliverSoftwareInterrupts(void)
     cpu->SoftActive = 0;
     cpu->Irql       = saved;
     ArchIrqRestore(flags);
-}
-
-void KeLowerIrql(KIRQL NewIrql)
-{
-    HALP_CPU *cpu = HalpCurrentCpu();
-    KIRQL     cur = cpu->Irql;
-
-    ASSERT(NewIrql <= cur);
-    ASSERT(cpu->IntSectionDepth == 0);
-    if (NewIrql >= cur) {
-        return; /* release build: never raise through Lower */
-    }
-    if (cur >= DEVICE_LEVEL && NewIrql < DEVICE_LEVEL) {
-        /* IF is still clear: finish the bookkeeping, deliver, then open the gate. */
-        cpu->Irql = NewIrql;
-        HalpDeliverSoftwareInterrupts();
-        __asm__ volatile("sti" : : : "memory");
-        return;
-    }
-    cpu->Irql = NewIrql;
-    if (NewIrql < DISPATCH_LEVEL) {
-        HalpDeliverSoftwareInterrupts();
-    }
 }
 
 void HalRequestDispatchInterrupt(void)
