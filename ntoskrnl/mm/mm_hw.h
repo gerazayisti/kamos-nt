@@ -33,8 +33,16 @@ typedef struct _MM_HW_OPS {
     void (*SetCurrentRoot)(void *Context, PHYSICAL_ADDRESS Root);
 
     /*
+     * Optional. Initializes the embedded KMUTEX for a newly created user ADDRESS_SPACE
+     * (LOCK_RANK_ADDRESS_SPACE). KernelSpace.Lock uses a static rank-40 spinlock and is not
+     * passed here. NULL on host tests so they do not need to link ntoskrnl/ke/.
+     */
+    void (*InitSpaceLock)(void *Context, void *LockSlot);
+
+    /*
      * Lock hooks. Rank is a LOCK_RANK_* value (ke.h); Lock identifies the instance. The kernel
-     * maps ranks 30 to KeAcquireMutex and 60/70 to KeAcquireSpinLock. The host checks the order.
+     * maps rank 30 to KeAcquireMutex on the embedded KMUTEX and ranks 40/60/70 to static
+     * KSPIN_LOCK records. The host checks the order.
      */
     void (*AcquireLock)(void *Context, ULONG Rank, const void *Lock);
     void (*ReleaseLock)(void *Context, ULONG Rank, const void *Lock);

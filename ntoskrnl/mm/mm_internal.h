@@ -48,7 +48,8 @@ struct _ADDRESS_SPACE {
     BOOLEAN          IsKernel;
     PHYSICAL_ADDRESS Root; /* PML4 frame. */
     MM_CONTEXT      *Mm;
-    char             Lock; /* LOCK_RANK_ADDRESS_SPACE. Address identifies the lock. */
+    KMUTEX           Lock; /* User: embedded LOCK_RANK_ADDRESS_SPACE (30) KMUTEX initialized via
+                            * InitSpaceLock. Kernel: LOCK_RANK_KERNEL_SPACE (40) identity only. */
 };
 
 #define MI_MAX_KERNEL_STACKS 256u
