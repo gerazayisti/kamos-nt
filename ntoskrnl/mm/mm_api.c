@@ -3,9 +3,8 @@
 /*
  * Public memory manager interface (sdk/include/kamos/mm.h) on a global context. Owner: A04.
  *
- * The kernel sets the context once during initialisation (MiSetGlobalContext). The functions
- * of mm.h that need the fault-fixup of A03 (MmCopyFromUser, MmCopyToUser) and the kernel stacks
- * are not here yet: see docs/architecture/memory.md.
+ * The kernel sets the context once during initialisation (MiSetGlobalContext). MmCopyFromUser and
+ * MmCopyToUser (W2-16) are not here yet: see docs/architecture/memory.md.
  */
 #include "mm_internal.h"
 
@@ -122,4 +121,27 @@ PHYSICAL_ADDRESS MmVirtualToPhysical(const void *Virtual)
     if (!NT_SUCCESS(MiTranslate(MiCurrentSpace(), va, &pa, NULL)))
         return MI_INVALID_PHYSICAL;
     return pa;
+}
+
+void *MmCreateKernelStack(SIZE_T Size)
+{
+    return MiCreateKernelStack(MiMm(), Size);
+}
+
+void MmDeleteKernelStack(void *StackTop, SIZE_T Size)
+{
+    MiDeleteKernelStack(MiMm(), StackTop, Size);
+}
+
+BOOLEAN MmIsKernelStackGuard(ULONG64 Address)
+{
+    if (MiGlobal == NULL) {
+        return false;
+    }
+    return MiIsKernelStackGuard(MiGlobal, Address);
+}
+
+void MiQueryGlobalFrameCounts(ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable)
+{
+    MiCountFramesWalk(MiMm()->Frames, Free, Active, PageTable);
 }
