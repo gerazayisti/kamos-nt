@@ -100,3 +100,9 @@ require ke event_notify_sync
 require ke mutex_contention
 require ke wait_timeout
 require ke work_item
+
+# W3-A06: Object Manager handles, deferred deletion, access/dup/inherit, ASCII namespace.
+require ob handles
+require ob deferred_delete
+require ob access_dup
+require ob namespace
