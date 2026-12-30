@@ -8,6 +8,7 @@
  */
 
 #include "../../../hal/halp.h"
+#include "../../../ntoskrnl/mm/mm_kernel.h"
 #include "fixup.h"
 
 extern const KFIXUP_ENTRY __kfixup_start[];
@@ -152,6 +153,11 @@ void KiExceptionDispatch(KTRAP_FRAME *Tf, KIRQL Interrupted)
     if (v == 8) {
         KeBugCheckEx(KAMOS_STOP_DOUBLE_FAULT, Tf->Rip, Tf->Rsp, Tf->ErrorCode,
                      (ULONG_PTR)Tf); /* P4: the frame lies on the IST stack */
+    }
+    if (v == 14 && MmIsKernelStackGuard(cr2)) {
+        /* W2-15 C2/C3/C6: keep KAMOS_STOP_ASSERTION_FAILED with CR2 in P1 until A01 adds
+         * KAMOS_STOP_KERNEL_STACK_OVERFLOW in sdk/include/kamos/bugcheck.h. */
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, cr2, Tf->Rip, Tf->ErrorCode, 0);
     }
     KeBugCheckEx(KAMOS_STOP_UNHANDLED_EXCEPTION, v, Tf->Rip, hasErr ? Tf->ErrorCode : 0, cr2);
 }
