@@ -106,3 +106,15 @@ require ob handles
 require ob deferred_delete
 require ob access_dup
 require ob namespace
+
+# W3-A07: ring-3 ELF64 processes, ADR-0006 SYSCALL/SYSRET, fault containment, isolation.
+require ps abi
+require ps syscall_ok
+require ps syscall_badptr
+require ps sysret_canon
+require ps user_pf
+require ps lifecycle
+line ^PS-RING3-OK$
+line ^SYSRET reject rip=0x0000800000000000 action=terminate_process$
+line ^SYSRET reject rip=0xffffffff80000000 action=terminate_process$
+line ^EXC v=14 .* action=terminate_process$
