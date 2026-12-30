@@ -216,12 +216,3 @@ void MmKernelEnableDirectMap(void)
 {
     DirectMapReady = true;
 }
-
-void MmKernelSetSpaceLock(const void *Lock)
-{
-    /*
-     * Compatibility stub kept until mm_init.c drops the call (RFC-0003).
-     * KernelSpace.Lock is now identified strictly by LOCK_RANK_KERNEL_SPACE (rank 40).
-     */
-    (void)Lock;
-}

@@ -139,7 +139,6 @@ void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize)
     if (!NT_SUCCESS(st)) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)st, root, 0, 0);
     }
-    MmKernelSetSpaceLock(&KernelMm.KernelSpace.Lock);
     KernelMm.Current = &KernelMm.KernelSpace;
     hw->SetCurrentRoot(hw->Context, KernelMm.KernelSpace.Root);
 
