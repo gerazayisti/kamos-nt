@@ -129,5 +129,7 @@ void    MiDeleteKernelStack(MM_CONTEXT *Mm, void *StackTop, SIZE_T Size);
 BOOLEAN MiIsKernelStackGuard(const MM_CONTEXT *Mm, ULONG64 Address);
 void MiCountFramesWalk(const MM_FRAME_DB *Db, ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable);
 void MiQueryGlobalFrameCounts(ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable);
+void MiQueryGlobalPoolStats(ULONG64 *LiveBlocks, ULONG64 *LiveBytes, ULONG64 *SlabPages,
+                            ULONG64 *LargePages);
 
 #endif /* KAMOS_NTOSKRNL_MM_INTERNAL_H */

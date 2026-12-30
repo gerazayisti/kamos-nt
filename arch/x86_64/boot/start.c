@@ -3,6 +3,7 @@
 /* First C code of the kernel (entry state: docs/architecture/boot-contract.md). */
 
 #include "../../../hal/halp.h"
+#include "../../../ntoskrnl/ke/ke_internal.h"
 #include "../../../ntoskrnl/mm/mm_kernel.h"
 
 ULONG KiBootMagic;
@@ -56,6 +57,7 @@ _Noreturn void KiStartKernel(ULONG MultibootMagic, ULONG MbiPhysical)
     kprintf("TSC %lu Hz (calibrated on interrupt-driven PIT ticks)\n", (unsigned long)HalpTscHz());
     kprintf("calibration: %lu outlier window(s) of 91 ignored\n", (unsigned long)HalpLostTicks);
     MmInitializeKernel(MbiPhysical, mbiSize);
+    KeInitializeScheduler();
 
     KtMain();
 }

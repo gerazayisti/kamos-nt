@@ -1,0 +1,3 @@
+# W2-19: releasing a KMUTEX from a non-owner stops even in release builds (exit 37).
+exit 37
+line ^KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x[0-9a-f]+ P2=0x[0-9a-f]+ P3=0x[0-9a-f]+ P4=0x0$
