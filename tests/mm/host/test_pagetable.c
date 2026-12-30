@@ -559,7 +559,7 @@ static void test_direct_map(void)
 {
     HostMachineStandard(&M);
     HostInitMm(&M, 1);
-    S = &M.mm.KernelSpace;
+    S                  = &M.mm.KernelSpace;
     MM_PFN_RANGE image = {0x100, 0x105};
     KT_REQUIRE_EQ(MiBuildDirectMap(S, &M.boot, image), STATUS_SUCCESS);
     dump_space(&M.db, S->Root, 1, &D0);
@@ -579,8 +579,8 @@ static void test_direct_map(void)
         expected += in;
         int writable = ps < 0x100000 || ps >= 0x105000;
         if (in && e != x86o_pte(ps, writable, 0, 0))
-            FAILF("page %#lx: entry %#lx, wrong direct-map entry",
-                  (unsigned long)ps, (unsigned long)e);
+            FAILF("page %#lx: entry %#lx, wrong direct-map entry", (unsigned long)ps,
+                  (unsigned long)e);
         if (!in && e != 0)
             FAILF("page %#lx is mapped but lies in no usable or ACPI region", (unsigned long)ps);
     }
@@ -604,23 +604,43 @@ static void test_lock_ranks_in_page_table_operations(void)
     setup(12);
     PHYSICAL_ADDRESS fa = uframe();
     memset(g_locks.acquired, 0, sizeof g_locks.acquired);
+    memset(g_locks.last, 0, sizeof g_locks.last);
     g_locks.total = 0;
     KT_REQUIRE_EQ(MiMapPages(S, 0x400000, fa, 1, R | U), STATUS_SUCCESS);
     KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 1);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 0);
     KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_FRAME_DB], 3); /* PDPT, PD, PT */
     KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_POOL], 0);
     KT_CHECK_EQ(g_locks.total, 4);
     KT_CHECK(g_locks.last[LOCK_RANK_ADDRESS_SPACE] ==
              &S->Lock); /* a user address locks its own space */
     KT_REQUIRE_EQ(MiMapPages(S, MI_POOL_BASE, 0x300000, 1, R), STATUS_SUCCESS);
-    KT_CHECK(g_locks.last[LOCK_RANK_ADDRESS_SPACE] ==
-             &M.mm.KernelSpace.Lock); /* kernel half: the kernel space */
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 1);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 1);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] ==
+             &M.mm.KernelSpace.Lock); /* kernel half: the kernel space (rank 40) */
     KT_CHECK_EQ(MiUnmapPages(S, MI_POOL_BASE, 1), STATUS_SUCCESS);
-    KT_CHECK(g_locks.last[LOCK_RANK_ADDRESS_SPACE] == &M.mm.KernelSpace.Lock);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] == &M.mm.KernelSpace.Lock);
     KT_CHECK_EQ(MiUnmapPages(S, 0x400000, 1), STATUS_SUCCESS);
     KT_CHECK(g_locks.last[LOCK_RANK_ADDRESS_SPACE] == &S->Lock);
+    /* RFC-0003: holding a rank-30 user-space lock across kernel map/unmap (40 -> 70) is valid. */
+    g_hw.AcquireLock(g_hw.Context, LOCK_RANK_ADDRESS_SPACE, &S->Lock);
+    KT_CHECK_EQ(MiMapPages(S, MI_POOL_BASE + PAGE_SIZE, 0x301000, 1, R), STATUS_SUCCESS);
+    KT_CHECK_EQ(MiUnmapPages(S, MI_POOL_BASE + PAGE_SIZE, 1), STATUS_SUCCESS);
+    g_hw.ReleaseLock(g_hw.Context, LOCK_RANK_ADDRESS_SPACE, &S->Lock);
     /* Failed calls take and release the same locks. */
     KT_CHECK_EQ(MiUnmapPages(S, 0x400000, 1), STATUS_INVALID_PARAMETER);
+    /* User-half page in KernelSpace (as test_mm.c user_copy does) must still take rank 40. */
+    memset(g_locks.acquired, 0, sizeof g_locks.acquired);
+    memset(g_locks.last, 0, sizeof g_locks.last);
+    KT_REQUIRE_EQ(MiMapPages(&M.mm.KernelSpace, 0x400000, fa, 1, R | U), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 0);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 1);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] == &M.mm.KernelSpace.Lock);
+    KT_CHECK_EQ(MiUnmapPages(&M.mm.KernelSpace, 0x400000, 1), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 0);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 2);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] == &M.mm.KernelSpace.Lock);
     (void)MiDereferenceFrame(&M.db, fa, MmFrameActive);
     finish_checks();
     teardown();
