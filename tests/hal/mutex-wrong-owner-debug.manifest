@@ -1,0 +1,4 @@
+# W2-19: releasing a KMUTEX from a thread that does not own it asserts and stops (exit 37).
+exit 37
+line ^ASSERT FAILED: Mutex->Owner == self at ntoskrnl/ke/ke_wait\.c:[0-9]+$
+line ^KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x[0-9a-f]+ P2=0x0 P3=0x0 P4=0x0$
