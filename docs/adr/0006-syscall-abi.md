@@ -1,6 +1,6 @@
 # ADR-0006: System call ABI
 
-- Status: Accepted (provisional until the Wave 3 gate)
+- Status: Accepted (provisional until the Wave 3 gate). Amended 2026-12-30 (W3-A07 review, answers 3 and 4)
 - Date: 2026-10-30
 - Owner: A01 and A07
 
@@ -8,7 +8,7 @@
 
 - Entry by `syscall`; return by `sysretq`, or `iretq` when RCX is not canonical or the
   thread state was changed by the kernel. `EFER.SCE`, `STAR`, `LSTAR`, `SFMASK` (IF, TF, DF,
-  AC cleared) are set by A07.
+  AC cleared) are set by A07. *(Partially superseded/clarified by Amendment 2026-12-30 below.)*
 - Register contract at the `syscall` instruction:
 
 | Register | Content |
@@ -40,3 +40,23 @@ ret
 
 The kernel side uses the System V ABI; translation from the Microsoft x64 convention happens
 only in the entry stub. The table format is owned by A07; numbering changes are RFCs.
+
+## Amendment (2026-12-30)
+
+Per [`W3-A07-process-syscall-review.md`](../coordination/methodology/W3-A07-process-syscall-review.md)
+(answers 3 and 4, condition C2; implementation constraints in C5), the following provisions
+supersede the corresponding clauses of the original decision above:
+
+- **`IA32_FMASK` (`SFMASK`).** Set `IA32_FMASK = 0x44700ull`, clearing `TF` (`0x100`),
+  `IF` (`0x200`), `DF` (`0x400`), `NT` (`0x4000`), and `AC` (`0x40000`). Clearing `NT` (bit 14)
+  prevents a user-controlled Nested Task flag from triggering `#GP` on any `iretq` taken in kernel
+  context or on the fallback return path.
+- **Non-canonical or out-of-range return `RIP` (saved `RCX`).** While still on the kernel stack
+  (with `IF=0` and kernel `GS`), verify that `Frame->Rip` lies within `[MI_USER_FIRST, MI_USER_LAST]`
+  (`0x0000000000010000`–`0x00007FFFFFFEFFFF`, ADR-0005), which also implies canonical user form
+  (`(Frame->Rip >> 47) == 0`). If `Frame->Rip` is non-canonical or outside that range, reject it
+  and terminate the current process with `STATUS_ACCESS_VIOLATION` (`0xC0000005u`) on the kernel
+  stack (after restoring `PASSIVE_LEVEL` / `IF=1`) **before** executing `sysretq` or `iretq`.
+- **Scope of `iretq` fallback.** Reserve the `iretq` fallback solely for valid canonical
+  user-range `Frame->Rip` (for example, when `ForceIret` is set because the kernel modified thread
+  state, or when segment selectors require `iretq`).
