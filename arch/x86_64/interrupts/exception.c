@@ -23,7 +23,20 @@ typedef struct _TEST_SLOT {
     int          Class; /* 0 = free */
 } TEST_SLOT;
 
-static TEST_SLOT TestSlots[KI_TEST_FIXUP_SLOTS];
+static TEST_SLOT               TestSlots[KI_TEST_FIXUP_SLOTS];
+static KI_USER_FAULT_MARK_FN   KiUserFaultMark;
+static KI_USER_FAULT_FINISH_FN KiUserFaultFinish;
+static volatile BOOLEAN        KiUserFaultPending;
+
+void KiRegisterUserFaultHooks(KI_USER_FAULT_MARK_FN Mark, KI_USER_FAULT_FINISH_FN Finish)
+{
+    ULONG64 flags = ArchIrqSave();
+
+    KiUserFaultMark    = Mark;
+    KiUserFaultFinish  = Finish;
+    KiUserFaultPending = false;
+    ArchIrqRestore(flags);
+}
 
 BOOLEAN KiTestFixupRegister(ULONG64 FaultRip, ULONG64 ResumeRip, int Class)
 {
@@ -94,8 +107,12 @@ void KiExceptionDispatch(KTRAP_FRAME *Tf, KIRQL Interrupted)
     char                errText[24];
     char                cr2Text[32];
 
-    /* Policy. NMI, double fault and machine check are never recovered. */
-    if (v != 2 && v != 8 && v != 18) {
+    BOOLEAN fromUser = (Tf->Cs & KI_RPL_USER) == KI_RPL_USER && KiUserFaultMark != NULL &&
+                       KiUserFaultFinish != NULL && v != 2u && v != 8u && v != 18u;
+
+    /* Policy. NMI, double fault and machine check are never recovered.
+     * Ring-3 faults never consult kernel fixup tables (ADR-0013 amendment). */
+    if (!fromUser && v != 2 && v != 8 && v != 18) {
         fix = FindTestSlot(Tf->Rip, KI_FIXUP_CLASS_EXPECT);           /* any vector, any level */
         if (fix == NULL && v == 14 && Interrupted == PASSIVE_LEVEL) { /* ADR-0013 rule 1 */
             fix = KiFindFixup(__kfixup_start, (size_t)(uintptr_t)__kfixup_count, Tf->Rip);
@@ -137,7 +154,7 @@ void KiExceptionDispatch(KTRAP_FRAME *Tf, KIRQL Interrupted)
                     v, errText, (unsigned long)Tf->Rip, (unsigned long)Tf->Cs,
                     (unsigned long)Tf->Rflags, (unsigned long)Tf->Rsp, cr2Text,
                     (unsigned)Interrupted, KiExceptionName(v, scratch, sizeof scratch),
-                    fix != NULL ? "resume" : "stop");
+                    fromUser ? "terminate_process" : (fix != NULL ? "resume" : "stop"));
     kprintf("%s", KiLastExceptionLine);
     if (v == 14) {
         kprintf("EXC-PF cr2=0x%016lx present=%u write=%u user=%u rsvd=%u fetch=%u\n",
@@ -146,6 +163,13 @@ void KiExceptionDispatch(KTRAP_FRAME *Tf, KIRQL Interrupted)
                 (unsigned)((Tf->ErrorCode >> 3) & 1), (unsigned)((Tf->ErrorCode >> 4) & 1));
     }
 
+    if (fromUser) {
+        NTSTATUS status = (v == 12u || v == 13u || v == 14u || v == 17u) ? STATUS_ACCESS_VIOLATION
+                                                                         : STATUS_UNSUCCESSFUL;
+        KiUserFaultPending = true;
+        KiUserFaultMark(v, status);
+        return;
+    }
     if (fix != NULL) {
         Tf->Rip = fix->ResumeRip; /* RFLAGS (so IF) and the level come back as they were */
         return;
@@ -166,11 +190,12 @@ void KiTrapDispatch(KTRAP_FRAME *Tf)
 {
     HALP_CPU *cpu         = HalpCurrentCpu();
     KIRQL     interrupted = cpu->Irql;
+    ULONG     v           = (ULONG)Tf->Vector;
 
     cpu->Irql = interrupted < DEVICE_LEVEL ? DEVICE_LEVEL : interrupted;
-    if (Tf->Vector < KI_VECTOR_IRQ_BASE) {
+    if (v < KI_VECTOR_IRQ_BASE) {
         KiExceptionDispatch(Tf, interrupted);
-    } else if (Tf->Vector < KI_VECTOR_IRQ_BASE + 16) {
+    } else if (v < KI_VECTOR_IRQ_BASE + 16u) {
         HalpIrqDispatch(Tf, interrupted);
         cpu->Irql = interrupted;
         /* ADR-0009: at the end of a DEVICE_LEVEL handler that interrupted code running below
@@ -180,7 +205,19 @@ void KiTrapDispatch(KTRAP_FRAME *Tf)
         }
         return;
     } else {
-        KeBugCheckEx(KAMOS_STOP_UNHANDLED_EXCEPTION, Tf->Vector, Tf->Rip, 0, 0);
+        KeBugCheckEx(KAMOS_STOP_UNHANDLED_EXCEPTION, v, Tf->Rip, 0, 0);
     }
     cpu->Irql = interrupted;
+    if (KiUserFaultPending && (Tf->Cs & KI_RPL_USER) == KI_RPL_USER && v < KI_VECTOR_IRQ_BASE &&
+        v != 2u && v != 8u && v != 18u && KiUserFaultFinish != NULL) {
+        KiUserFaultPending = false;
+        if (interrupted != PASSIVE_LEVEL) {
+            KeBugCheckEx(KAMOS_STOP_IRQL_VIOLATION, (ULONG_PTR)interrupted, PASSIVE_LEVEL, v,
+                         Tf->Rip);
+        }
+        __asm__ volatile("sti" : : : "memory");
+        KiUserFaultFinish();
+        /* Keep IF=0 across swapgs and iretq in stubs.asm if the hook returns. */
+        __asm__ volatile("cli" : : : "memory");
+    }
 }

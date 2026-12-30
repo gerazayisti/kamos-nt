@@ -11,6 +11,8 @@
 #include "ke_internal.h"
 #include <kamos/mm.h>
 
+extern char KiBootStackTop[];
+
 /* Thread 0 runs on boot_stack; never freed or passed to MmDeleteKernelStack. */
 KTHREAD    KiThread0;
 KTHREAD   *KiCurrentThread = &KiThread0;
@@ -97,10 +99,12 @@ void KiEnqueueReadyLocked(KTHREAD *Thread)
  */
 void KiSwitchLocked(void)
 {
-    KTHREAD  *prev = KiCurrentThread;
-    KTHREAD  *next = PickNextReadyLocked();
-    HALP_CPU *cpu  = HalpCurrentCpu();
-    ULONG64   flags;
+    KTHREAD       *prev = KiCurrentThread;
+    KTHREAD       *next = PickNextReadyLocked();
+    HALP_CPU      *cpu  = HalpCurrentCpu();
+    ULONG64        flags;
+    ULONG64        kstack;
+    ADDRESS_SPACE *nextSpace;
 
     next->State   = ThreadRunning;
     next->Quantum = KE_DEFAULT_QUANTUM_TICKS;
@@ -113,6 +117,16 @@ void KiSwitchLocked(void)
     KiCurrentThread       = next;
     cpu->SoftActive       = next->SavedSoftActive;
     cpu->SoftDepth        = next->SavedSoftDepth;
+    kstack                = next->StackTop != NULL ? (ULONG64)(uintptr_t)next->StackTop
+                                                   : (ULONG64)(uintptr_t)KiBootStackTop;
+    nextSpace             = next->AddressSpace != NULL ? (ADDRESS_SPACE *)next->AddressSpace
+                                                       : MmGetKernelAddressSpace();
+    ArchSetTssRsp0(kstack);
+    KiCpuSyscallData.KernelSyscallRsp = kstack;
+    KiCpuSyscallData.CurrentKThread   = next;
+    if (nextSpace != NULL && nextSpace != MmGetCurrentAddressSpace()) {
+        MmSwitchAddressSpace(nextSpace);
+    }
     KiSwitchContext(&prev->SavedRsp, next->SavedRsp);
     ArchIrqRestore(flags);
 }
@@ -299,7 +313,9 @@ void KeInitializeScheduler(void)
     KiThread0.SavedSoftActive = 0u;
     KiThread0.SavedSoftDepth  = 0u;
     KiInitThreadLockState(&KiThread0);
-    KiCurrentThread = &KiThread0;
+    KiCurrentThread                   = &KiThread0;
+    KiCpuSyscallData.KernelSyscallRsp = (ULONG64)(uintptr_t)KiBootStackTop;
+    KiCpuSyscallData.CurrentKThread   = &KiThread0;
 
     /* Dedicated idle thread (never queued in KiReadyList). */
     idleStack = MmCreateKernelStack(KE_THREAD_STACK_SIZE);
@@ -342,7 +358,8 @@ KTHREAD *KeGetCurrentThread(void)
     return KiCurrentThread;
 }
 
-NTSTATUS KeCreateThread(KSTART_ROUTINE Start, void *Context, LONG Priority, KTHREAD **Thread)
+NTSTATUS KeCreateThreadWithContext(KSTART_ROUTINE Start, void *Context, LONG Priority,
+                                   void *ThreadContext, void *AddressSpace, KTHREAD **Thread)
 {
     KTHREAD *t;
     void    *stackTop;
@@ -381,6 +398,9 @@ NTSTATUS KeCreateThread(KSTART_ROUTINE Start, void *Context, LONG Priority, KTHR
     t->State           = ThreadReady;
     t->SavedSoftActive = 0u;
     t->SavedSoftDepth  = 0u;
+    /* Populate higher-layer context and address space before the thread becomes runnable. */
+    t->ThreadContext = ThreadContext;
+    t->AddressSpace  = AddressSpace;
     KiInitThreadLockState(t);
 #if KAMOS_DEBUG
     /* Matches KiThreadTrampoline calling KeReleaseSpinLock(&KiDispatcherLock, PASSIVE_LEVEL). */
@@ -402,6 +422,35 @@ NTSTATUS KeCreateThread(KSTART_ROUTINE Start, void *Context, LONG Priority, KTHR
         HalRequestDispatchInterrupt();
     }
     return STATUS_SUCCESS;
+}
+
+NTSTATUS KeCreateThread(KSTART_ROUTINE Start, void *Context, LONG Priority, KTHREAD **Thread)
+{
+    return KeCreateThreadWithContext(Start, Context, Priority, NULL, NULL, Thread);
+}
+
+void KeSetThreadAddressSpace(KTHREAD *Thread, void *AddressSpace)
+{
+    KIRQL oldIrql;
+
+    if (Thread == NULL) {
+        return;
+    }
+    KeAcquireSpinLock(&KiDispatcherLock, &oldIrql);
+    Thread->AddressSpace = AddressSpace;
+    if (Thread == KiCurrentThread) {
+        ADDRESS_SPACE *nextSpace =
+            AddressSpace != NULL ? (ADDRESS_SPACE *)AddressSpace : MmGetKernelAddressSpace();
+        if (nextSpace != NULL && nextSpace != MmGetCurrentAddressSpace()) {
+            MmSwitchAddressSpace(nextSpace);
+        }
+    }
+    KeReleaseSpinLock(&KiDispatcherLock, oldIrql);
+}
+
+void *KeGetThreadContext(KTHREAD *Thread)
+{
+    return Thread != NULL ? Thread->ThreadContext : NULL;
 }
 
 _Noreturn void KeExitThread(void)
