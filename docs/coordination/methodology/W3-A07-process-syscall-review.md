@@ -192,3 +192,23 @@ Every factual claim cited in `W3-A07-process-syscall.md` was checked against the
   `docs/adr/0013-page-fault-policy.md`, `Makefile`, `hal/`, `ntoskrnl/`, or `.github/`.
 - No PE32+ loader, `ntdll.dll`, TEB/PEB, TLS, ACL/token enforcement, SMP `GS`/TLB shootdown,
   FPU/SIMD context switch, hardware verification, or gate sign-off is claimed here.
+
+## Addendum (2026-12-30): founder sequencing waiver
+
+On 2026-12-30, after `W3-A06` merged (PR #38–#42), the founder granted a separate dated sequencing
+waiver authorizing `W3-A07` implementation while `G-W2` remains **open and unsigned**. See
+[`docs/coordination/tasks/W3-A07-waiver.md`](../tasks/W3-A07-waiver.md). The original decision and
+C1 text above are preserved unchanged.
+
+- **C1 (cleared for `W3-A07` implementation only):** `ntoskrnl/ps/`, `arch/x86_64/syscall/`,
+  `sdk/syscalls/table.def`, `tests/ps/`, and coordinated minimal
+  `hal/`/`arch/x86_64/`/`ntoskrnl/ke/`/`Makefile` plumbing (per C4/C7/C8) may start once
+  `W3-A07-waiver.md` merges on `main`. `G-W2` remains **OPEN** and unsigned.
+- **C2 (ADRs merged; `sdk/include/` still frozen):** ADR-0006, ADR-0013, and `threat-model.md` B2
+  amendments merged in PR #32 (`a1c2e88`). `sdk/include/kamos/ps.h` and `sdk/include/kamos/status.h`
+  remain frozen.
+- **C3 (`RFC-0003` merged):** [`RFC-0003`](../../rfc/RFC-0003-kernel-space-lock-rank.md)
+  implementation merged in PR #31 (`f0f8ec2`) with cleanup and `mm mutex_pool_rank` in PR #36
+  (`6632578`).
+- **C4–C9:** Remain in full force. This addendum is not a `G-W2` or `G-W3` gate signature and not
+  an A10 replay.
