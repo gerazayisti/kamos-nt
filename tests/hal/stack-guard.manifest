@@ -1,0 +1,7 @@
+# W2-15 C2/C3/C6: writing to a kernel stack's guard page from boot_stack triggers a kernel #PF
+# with CR2 on the guard and stops with KAMOS_STOP_ASSERTION_FAILED (P1 = CR2) in both profiles.
+exit 37
+line ^EXC v=14 err=0x2 rip=0x[0-9a-f]{16} cs=0x8 rflags=0x[0-9a-f]+ rsp=0x[0-9a-f]{16} cr2=0xffffb000[0-9a-f]{8} irql=0 name=PF action=stop$
+line ^EXC-PF cr2=0xffffb000[0-9a-f]{8} present=0 write=1 user=0 rsvd=0 fetch=0$
+line ^KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0xffffb000[0-9a-f]{8} P2=0x[0-9a-f]+ P3=0x2 P4=0x0$
+forbid action=resume
