@@ -119,6 +119,13 @@ Every factual claim in `W2-A04-retire-idmap.md` was verified against the actual 
   `map identity_removed` and `idmap-removed` fail; (b) omit `HalpSetVgaBase` → exit-37 scenarios
   fault again inside `HalpVgaBugCheckScreen` (recursive bug check halts instead of writing
   exit `0x12` to port `0xF4`, failing the exit-37 oracle).
+  *Clarification (2026-12-30, A10):* `hal/bugcheck.c:49-51` actually calls
+  `HalHaltSystem(HAL_EXIT_BUGCHECK)` (writes `0x12` to port `0xF4`, exit `37`) immediately on
+  recursive bug check, after `arch/x86_64/interrupts/exception.c:142-147` logs the secondary
+  write `#PF` at `0xB8000` (`EXC-PF cr2=0x00000000000b8000 present=0 write=1`). To keep the
+  oracle faithful to the "without secondary fault" requirement and kill mutation (b),
+  `tests/hal/idmap-removed.manifest` explicitly forbids
+  `^EXC-PF cr2=0x00000000000b8000 present=0 write=1`.
 
 ## Answers
 
