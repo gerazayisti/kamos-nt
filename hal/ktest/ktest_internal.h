@@ -80,6 +80,9 @@ extern const size_t   KtKeCaseCount;
 extern const KTX_CASE KtObCases[];
 extern const size_t   KtObCaseCount;
 
+extern const KTX_CASE KtPsCases[];
+extern const size_t   KtPsCaseCount;
+
 unsigned KtRunSingleTable(const KTX_TABLE *Table);
 
 /* Scenarios that end in a bug check; each runs in its own boot. */
