@@ -161,9 +161,42 @@ $(KERNEL): $(KOBJS) $(KERNEL_LD) $(KLIBS)
 
 -include $(KOBJS:.o=.d)
 
+USER_TEST_SRC := tests/ps/user/hello.asm
+USER_TEST_LD  := tests/ps/user/user.ld
+USER_MODES    := hello:0 userpf:1 badrip_nc:2 badrip_kern:3 iso_a:4 iso_b:5 badrsp:6
+
+ifeq ($(KAMOS_KTEST),1)
+ifneq ($(KUSE_PLACEHOLDER),1)
+ifneq ($(filter ntoskrnl,$(KSRC_DIRS)),)
+ifneq ($(wildcard $(USER_TEST_SRC)),)
+BUILD_USER_INITRD := 1
+endif
+endif
+endif
+endif
+
+ifdef BUILD_USER_INITRD
+USER_ELFS := $(foreach m,$(USER_MODES),$(BUILD)/initrd/$(firstword $(subst :, ,$(m))).elf)
+
+define USER_ELF_RULE
+$(BUILD)/initrd/$(1).elf: $(USER_TEST_SRC) $(USER_TEST_LD) | $(BUILD)
+	@mkdir -p $(BUILD)/initrd $(BUILD)/user-obj
+	$(NASM) -f elf64 -DMODE=$(2) -o $(BUILD)/user-obj/$(1).o $(USER_TEST_SRC)
+	$(LD) -n -nostdlib --build-id=none -T $(USER_TEST_LD) -o $$@ $(BUILD)/user-obj/$(1).o
+	@! readelf -d $$@ 2>/dev/null | grep -q NEEDED
+endef
+
+$(foreach m,$(USER_MODES),$(eval $(call USER_ELF_RULE,$(firstword $(subst :, ,$(m))),$(word 2,$(subst :, ,$(m))))))
+
+$(INITRD): $(USER_ELFS) | $(BUILD)
+	find $(BUILD)/initrd -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} +
+	tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner \
+	    --format=ustar -C $(BUILD)/initrd -cf $@ $(sort $(notdir $(USER_ELFS)))
+else
 $(INITRD): | $(BUILD)
 	tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner \
 	    --format=ustar -cf $@ -T /dev/null
+endif
 
 iso: $(ISO)
 $(ISO): $(KERNEL) $(INITRD) boot/grub/grub.cfg
