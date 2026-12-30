@@ -146,3 +146,21 @@ lock-order contract, and kernel source:
 - It makes no claim of real ACL enforcement (`SeAccessCheck` stays `Stubbed`), no symbolic
   links (`\??\`), no full Unicode collation, no process/syscall layer (A07), and no A10 replay
   or gate signature.
+
+## Addendum (2026-12-30): founder sequencing waiver
+
+The original decision and C1 text above stand unedited and are not backdated. On 2026-12-30,
+the founder recorded an explicit dated sequencing waiver in
+[`docs/coordination/tasks/W3-A06-waiver.md`](../tasks/W3-A06-waiver.md) (`main` at
+`c1bb68b`, CI run `52728261896` `success`, `Mutation checks` run `52726436474` on `658b1ca`
+8/8 MM + 4/4 KE C7 + 2/2 HAL W2-18 C8 `KILLED`, CI only Linux TCG; `gate-wave2-prep.md`
+unsigned):
+
+- **C1 cleared for `ntoskrnl/ob/` and `ntoskrnl/se/` only**, while `G-W2` remains **OPEN**
+  and unsigned. This does not clear `W3-A07` C1, authorize `sdk/include/` edits, or replace
+  independent local A10 replay.
+- **C6 case-folding settled to ASCII-only (`'A'..'Z'` -> `'a'..'z'`) for Phase 5** (Slice 1),
+  with case-preserving UTF-16 storage and no Latin-1 or full Unicode collation yet; record
+  this limit in `docs/status/ob.md` when implemented.
+- **C7 satisfied** by [`RFC-0003`](../../rfc/RFC-0003-kernel-space-lock-rank.md) merged on
+  `main` at `f0f8ec2` (cleanup and `mm mutex_pool_rank` at `6632578`).
