@@ -1,0 +1,3 @@
+ntoskrnl/ps/ps_initrd.c
+ntoskrnl/ps/ps_elf.c
+ntoskrnl/ps/ps_scdecode.c
