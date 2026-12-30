@@ -187,15 +187,17 @@ static void MiPruneRange(MM_CONTEXT *Mm, PHYSICAL_ADDRESS Root, ULONG_PTR Virtua
 
 static void MiLockSpace(ADDRESS_SPACE *Space, BOOLEAN Kernel)
 {
-    ADDRESS_SPACE *l    = Kernel ? &Space->Mm->KernelSpace : Space;
-    ULONG          rank = Kernel ? LOCK_RANK_KERNEL_SPACE : LOCK_RANK_ADDRESS_SPACE;
+    BOOLEAN        useKernelLock = Kernel || Space->IsKernel;
+    ADDRESS_SPACE *l             = useKernelLock ? &Space->Mm->KernelSpace : Space;
+    ULONG          rank          = useKernelLock ? LOCK_RANK_KERNEL_SPACE : LOCK_RANK_ADDRESS_SPACE;
     Space->Mm->Hw->AcquireLock(Space->Mm->Hw->Context, rank, &l->Lock);
 }
 
 static void MiUnlockSpace(ADDRESS_SPACE *Space, BOOLEAN Kernel)
 {
-    ADDRESS_SPACE *l    = Kernel ? &Space->Mm->KernelSpace : Space;
-    ULONG          rank = Kernel ? LOCK_RANK_KERNEL_SPACE : LOCK_RANK_ADDRESS_SPACE;
+    BOOLEAN        useKernelLock = Kernel || Space->IsKernel;
+    ADDRESS_SPACE *l             = useKernelLock ? &Space->Mm->KernelSpace : Space;
+    ULONG          rank          = useKernelLock ? LOCK_RANK_KERNEL_SPACE : LOCK_RANK_ADDRESS_SPACE;
     Space->Mm->Hw->ReleaseLock(Space->Mm->Hw->Context, rank, &l->Lock);
 }
 

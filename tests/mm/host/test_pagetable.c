@@ -630,6 +630,17 @@ static void test_lock_ranks_in_page_table_operations(void)
     g_hw.ReleaseLock(g_hw.Context, LOCK_RANK_ADDRESS_SPACE, &S->Lock);
     /* Failed calls take and release the same locks. */
     KT_CHECK_EQ(MiUnmapPages(S, 0x400000, 1), STATUS_INVALID_PARAMETER);
+    /* User-half page in KernelSpace (as test_mm.c user_copy does) must still take rank 40. */
+    memset(g_locks.acquired, 0, sizeof g_locks.acquired);
+    memset(g_locks.last, 0, sizeof g_locks.last);
+    KT_REQUIRE_EQ(MiMapPages(&M.mm.KernelSpace, 0x400000, fa, 1, R | U), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 0);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 1);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] == &M.mm.KernelSpace.Lock);
+    KT_CHECK_EQ(MiUnmapPages(&M.mm.KernelSpace, 0x400000, 1), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_ADDRESS_SPACE], 0);
+    KT_CHECK_EQ(g_locks.acquired[LOCK_RANK_KERNEL_SPACE], 2);
+    KT_CHECK(g_locks.last[LOCK_RANK_KERNEL_SPACE] == &M.mm.KernelSpace.Lock);
     (void)MiDereferenceFrame(&M.db, fa, MmFrameActive);
     finish_checks();
     teardown();
