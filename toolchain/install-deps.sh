@@ -16,56 +16,80 @@ packages=(
 )
 
 apt_limit=0
+update_limit=0
 if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-    apt_limit="${KAMOS_APT_TIMEOUT:-480}"
+    apt_limit="${KAMOS_APT_TIMEOUT:-180}"
+    update_limit=90
+    if [ "$apt_limit" -lt "$update_limit" ]; then
+        update_limit="$apt_limit"
+    fi
+    apt_opts=(
+        -o Acquire::Retries=3
+        -o Acquire::http::Timeout=15
+        -o Acquire::https::Timeout=15
+        -o DPkg::Lock::Timeout=60
+    )
+else
+    apt_opts=(
+        -o Acquire::Retries=5
+        -o Acquire::http::Timeout=30
+        -o Acquire::https::Timeout=30
+        -o DPkg::Lock::Timeout=60
+    )
 fi
 
 run_apt() {
-    if [ "$apt_limit" -gt 0 ]; then
-        sudo timeout --signal=TERM --kill-after=20 "$apt_limit" \
-            apt-get \
-            -o Acquire::Retries=5 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            "$@"
+    local limit="$1"
+    shift
+    if [ "$limit" -gt 0 ]; then
+        sudo timeout --signal=TERM --kill-after=20 "$limit" \
+            apt-get "${apt_opts[@]}" "$@"
     else
-        sudo apt-get \
-            -o Acquire::Retries=5 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            "$@"
+        sudo apt-get "${apt_opts[@]}" "$@"
     fi
 }
 
 rewrite_mirror() {
-    local from="$1" to="$2" f
+    local from="$1" to="$2" f changed=0
+    local from_re="${from//./\\.}"
     for f in /etc/apt/apt-mirrors.txt /etc/apt/sources.list \
         /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources
     do
         [ -f "$f" ] || continue
-        if grep -q "$from" "$f"; then
-            sudo sed -i "s|${from}|${to}|g" "$f"
+        if grep -qF "$from" "$f"; then
+            echo "install-deps: switching mirror in ${f} (${from} -> ${to})" >&2
+            sudo sed -i "s|${from_re}|${to}|g" "$f"
+            changed=1
         fi
     done
+    if [ "$changed" -eq 0 ]; then
+        echo "install-deps: no apt sources matched ${from}" >&2
+    fi
 }
 
 recover_apt() {
     sudo dpkg --configure -a >/dev/null 2>&1 || true
 }
 
+# Keep downloaded .deb archives across retries so attempt 2 only fetches missing packages.
 attempt=1
 while true; do
-    if run_apt update && run_apt install -y "${packages[@]}"; then
+    rc=0
+    if run_apt "$update_limit" update; then
+        run_apt "$apt_limit" install -y "${packages[@]}" || rc=$?
+    else
+        rc=$?
+    fi
+    if [ "$rc" -eq 0 ]; then
         exit 0
     fi
     recover_apt
     if [ "$attempt" -ge 3 ]; then
-        echo "install-deps: apt failed after ${attempt} attempts" >&2
+        echo "install-deps: apt failed after ${attempt} attempts (last exit ${rc})" >&2
         exit 1
     fi
-    echo "install-deps: apt attempt ${attempt} failed, retrying" >&2
+    echo "install-deps: apt attempt ${attempt} failed (exit ${rc}), retrying" >&2
     if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$attempt" -eq 1 ]; then
-        echo "install-deps: switching from azure.archive.ubuntu.com to archive.ubuntu.com" >&2
         rewrite_mirror "azure.archive.ubuntu.com" "archive.ubuntu.com"
     fi
     attempt=$((attempt + 1))
