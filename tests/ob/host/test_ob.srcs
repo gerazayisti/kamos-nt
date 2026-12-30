@@ -1,0 +1,4 @@
+ntoskrnl/se/se_stub.c
+ntoskrnl/ob/ob_object.c
+ntoskrnl/ob/ob_handle.c
+ntoskrnl/ob/ob_namespace.c
