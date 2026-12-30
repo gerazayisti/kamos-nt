@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 The Kamos-NT Authors
 #
-# Manual mutation checks for MM (host GCC ASan/UBSan), W2-19 KE C7, and W2-18 HAL C8 (pinned
-# cross compiler + QEMU). Owner: A10. Dispatched manually because each QEMU mutation rebuilds
-# the ISO and boots QEMU. Every action is pinned to the exact same full commit SHA and tag
-# comment as ci.yml (P0-09b); tools/ci/check-pins.sh enforces it.
+# Manual mutation checks for MM (host GCC ASan/UBSan), W3-A06 OB C8 (host GCC ASan/UBSan),
+# W2-19 KE C7, and W2-18 HAL C8 (pinned cross compiler + QEMU). Owner: A10. Dispatched manually
+# because each QEMU mutation rebuilds the ISO and boots QEMU. Every action is pinned to the exact
+# same full commit SHA and tag comment as ci.yml (P0-09b); tools/ci/check-pins.sh enforces it.
 name: Mutation checks
 
 on:
@@ -111,4 +111,22 @@ jobs:
         with:
           name: hal-w2-18-mutation-log-${{ inputs.cpu || 'qemu64' }}-${{ inputs.profile || 'debug' }}
           path: ${{ runner.temp }}/mutation-logs/hal-w2-18-mutation-check-*.log
+          if-no-files-found: warn
+
+  ob-mutations:
+    name: OB W3-A06 C8 mutation checks (host ASan/UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Run OB W3-A06 C8 mutation checks
+        run: |
+          mkdir -p "$RUNNER_TEMP/mutation-logs"
+          tests/ob/mutation-check.sh 2>&1 | tee "$RUNNER_TEMP/mutation-logs/ob-mutation-check.log"
+      - name: Keep OB mutation log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ob-mutation-log
+          path: ${{ runner.temp }}/mutation-logs/ob-mutation-check.log
           if-no-files-found: warn
