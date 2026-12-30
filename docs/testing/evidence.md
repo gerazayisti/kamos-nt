@@ -637,3 +637,93 @@ mutation-check-w2-18 (debug, qemu64): ALL 2 KILLED
 ```
 
 Scope limits preserved: `debug` / `qemu64` only for KE C7 and HAL C8 (`release` and `max` were not dispatched in `52726436474`). On `omit HalpSetVgaBase`, `qemu exit code: 37` still matched, so the single PR #34 forbidden-line check (`/^EXC-PF cr2=0x00000000000b8000 present=0 write=1/`) is what killed that mutant. Same KE C7 caveats as `52721717522` (`global shared Held[]/Depth` debug-only; `KiCheckLockRelease` stayed active on wrong-owner stop).
+
+## Wave 3 / Phase 5 (`W3-A06`) CI runs, 2026-12-30
+
+Evidence below is **CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay. **`G-W2` remains OPEN and unsigned.** Timer band `0.98..1.02` unchanged.
+
+| PR / Merge SHA | Head SHA | Scope | CI run(s) | Observed result | Label |
+|---|---|---|---|---|---|
+| PR #38 (`f3d566b`) | `ec5d9b5187801746700ce89b3080030c5edf3f66` | Dated founder sequencing waiver for `W3-A06` (`docs/coordination/tasks/W3-A06-waiver.md`; clears C1 for `W3-A06` only; `G-W2` stays OPEN) | `main` [`52746424426`](https://github.com/gerazayisti/kamos-nt/actions/runs/52746424426) | `completed` / `success` | CI only (Linux) |
+| PR #39 (`46adb6f`) | `34f4a29b0903d9853b2a45ab7d8a53dfff45556f` | `ntoskrnl/ob/*`, `ntoskrnl/se/se_stub.c`, `tests/ob/host/test_ob.{c,srcs}` | PR [`52747634546`](https://github.com/gerazayisti/kamos-nt/actions/runs/52747634546) (16/16 `success`); `main` [`52748125844`](https://github.com/gerazayisti/kamos-nt/actions/runs/52748125844) (`success`) | `Host unit tests` (`163256291380`): GCC 13.3.0 & Clang 18.1.3 ASan/UBSan each `test test_ob: KTEST-END pass=7 fail=0 skip=0`, `11 program(s), 0 bad`, `test-host: PASS` (`freestanding: SKIPPED`). `W2-O10` (`163256417318`): `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1, 1, 0`, `check-w2-o10: PASS`. Timer ratios: `qemu64/debug` `0.999968`, `max/debug` `0.999968`, `qemu64/release` `0.999953`, `max/release` `0.999967` | CI only (Linux, TCG) |
+| PR #40 (`a0e11fd`) | `94bdbd23e3c7a1ab74c092d10336c5c1e6931580` | `tests/ob/mutation-check.sh` + `ob-mutations` workflow job | PR [`52748545854`](https://github.com/gerazayisti/kamos-nt/actions/runs/52748545854) (16/16 `success`); `main` [`52749256546`](https://github.com/gerazayisti/kamos-nt/actions/runs/52749256546) (`success`) | `Kernel build rules (fixture)` (`163259584725`): `toolchain-check: OK`, `check-w2-o10 selftest: PASS`, `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1, 1, 0`, `check-w2-o10: PASS` | CI only (Linux, TCG) |
+| PR #41 (`53a1542`) | `c8737b9c0f7b3eea4cb6206a683a4b4e0aed8a61` | In-kernel QEMU `ob` test suite (`hal/ktest/test_ob.c`, `tests/hal/all.manifest`) | PR [`52748629083`](https://github.com/gerazayisti/kamos-nt/actions/runs/52748629083) (16/16 `success`); `main` [`52750440097`](https://github.com/gerazayisti/kamos-nt/actions/runs/52750440097) (**`in_progress`** when read — success not claimed) | `W2-O10` (`163264674237`): `toolchain-check: OK`, `check-w2-o10 selftest: PASS`, `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1, 1, 0`, `check-w2-o10: PASS`. Timer ratios: `qemu64/debug` (`163264724722`) `0.999961` (`10.000165`/`10.000555 s`), `max/debug` (`163264674295`) `0.999958` (`10.000116`/`10.000533 s`), `qemu64/release` (`163264671500`) `0.999967` (`10.000112`/`10.000446 s`), `max/release` (`163264674728`) `0.999938` (`10.000166`/`10.000785 s`) | CI only (Linux, TCG; `main` run incomplete) |
+
+Verbatim excerpts from PR #39 (`52747634546`, job `163256291380`):
+
+```text
+== [gcc] gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+test test_ob: KTEST-END pass=7 fail=0 skip=0
+tests [gcc]: 11 program(s), 0 bad
+== [clang] Ubuntu clang version 18.1.3 (1ubuntu1)
+test test_ob: KTEST-END pass=7 fail=0 skip=0
+tests [clang]: 11 program(s), 0 bad
+freestanding: SKIPPED, no cross compiler at /home/runner/opt/cross/bin/x86_64-elf-gcc
+```
+
+Verbatim excerpts from PR #41 (`52748629083`, downloaded scenario and boot artifacts across all 4 cells):
+
+```text
+# All 4 cells (scenario-all-*.log and boot-*/serial.log):
+KTEST ob handles PASS leaked_blocks=0 cycles=128 close_calls=130
+KTEST ob deferred_delete PASS leaked_blocks=0 deleted=1 worker=1
+KTEST ob access_dup PASS leaked_blocks=0 dup_orders=2
+KTEST ob namespace PASS leaked_blocks=0 entries=3
+KTEST-END pass=64 fail=0 skip=0
+
+# All 4 cells (scenario-lifecycle-10k-*.log):
+KTEST sched lifecycle_10k PASS cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0
+KTEST-END pass=1 fail=0 skip=0
+```
+
+## Wave 3 Mutation checks CI run `52749258329` (19/19 KILLED), 2026-12-30
+
+GitHub Actions [`Mutation checks` run `52749258329`](https://github.com/gerazayisti/kamos-nt/actions/runs/52749258329) on `main` (`workflow_dispatch`, commit `a0e11fdf288401fed7f0b104186e0d1310bd2d0c`, PR #40 merge; `createdAt` `2026-12-30T12:23:47Z`, `updatedAt` `2026-12-30T12:36:46Z`, conclusion `success`). Inputs: `debug`, `qemu64` for KE/HAL jobs; host ASan/UBSan for MM and OB jobs. **Evidence below is CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay.
+
+| Job | ID / Artifact | Observed summary | Label |
+|---|---|---|---|
+| `OB W3-A06 C8 mutation checks (host ASan/UBSan)` | `163268278914` / `ob-mutation-log` (`18239692794`, `ob-mutation-check.log`) | **5/5 OB W3-A06 C8 mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `MM mutation checks (host ASan/UBSan)` | `163268268842` / `mm-mutation-log` (`18239912322`, `mm-mutation-check.log`) | **8/8 MM mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `KE W2-19 C7 mutation checks (qemu64, debug)` | `163268187134` / `ke-mutation-log-qemu64-debug` (`18240496600`, `ke-mutation-check-debug-qemu64.log`) | **4/4 KE W2-19 C7 mutations KILLED** (`success`) | CI only (Linux, pinned cross compiler + QEMU TCG) |
+| `HAL W2-18 C8 mutation checks (qemu64, debug)` | `163268183423` / `hal-w2-18-mutation-log-qemu64-debug` (`18241950157`, `hal-w2-18-mutation-check-debug-qemu64.log`) | **2/2 HAL W2-18 C8 mutations KILLED** (`success`) | CI only (Linux, pinned cross compiler + QEMU TCG) |
+
+Verbatim `ob-mutation-check.log` (`52749258329`):
+
+```text
+BASELINE  PASS  (KTEST-END pass=7 fail=0 skip=0)
+KILLED    remove generation check  by: ob/ob_handles ob/ob_deferred_delete ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    remove DesiredAccess check  by: ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    skip ascending address order in ObiDuplicateHandle  by: ob/ob_access_dup
+KILLED    invoke DeleteProcedure at DISPATCH_LEVEL  by: sanitizer/crash (rc=98: tests/ob/host/test_ob.c:627:15: runtime error: load of null pointer of type 'struct KWORK_ITEM')
+KILLED    remove ValidAccessMask check in ObiInsertHandle  by: ob/ob_access_dup
+mutation-check (host gcc): 5/5 KILLED
+```
+
+Verbatim summaries from `mm-mutation-check.log`, `ke-mutation-check-debug-qemu64.log`, and `hal-w2-18-mutation-check-debug-qemu64.log` (`52749258329`):
+
+```text
+# mm-mutation-check.log (8/8 KILLED):
+KILLED    no W^X check  by: pagetable
+KILLED    no user-frame state check  by: pagetable
+KILLED    no rollback of leaves  by: pagetable
+KILLED    no pruning after rollback  by: pagetable random
+KILLED    no TLB invalidation  by: pagetable
+KILLED    address-space lock taken at rank 70  by: pagetable space random
+KILLED    double free not detected  by: frames space
+KILLED    pool trailer not checked  by: pool
+
+# ke-mutation-check-debug-qemu64.log (4/4 KILLED):
+KILLED    remove DPC drain cap  by: all
+KILLED    global shared Held[]/Depth  by: all
+KILLED    skip deferred stack reap  by: lifecycle-10k
+KILLED    disable wrong-owner mutex stop  by: mutex-wrong-owner
+mutation-check (debug, qemu64): ALL 4 KILLED
+
+# hal-w2-18-mutation-check-debug-qemu64.log (2/2 KILLED):
+KILLED    skip pml4[0] clear  by: all idmap-removed
+KILLED    omit HalpSetVgaBase  by: idmap-removed
+PROBLEM: forbidden line /^EXC-PF cr2=0x00000000000b8000 present=0 write=1/: 'EXC-PF cr2=0x00000000000b8000 present=0 write=1 user=0 rsvd=0 fetch=0'
+mutation-check-w2-18 (debug, qemu64): ALL 2 KILLED
+```
+
+Scope limits preserved: `debug` / `qemu64` only for KE C7 and HAL C8 (`release` and `max` were not dispatched); `OB` mutations ran on host GCC ASan/UBSan only. Same KE C7 caveats (`global shared Held[]/Depth` debug-only; `KiCheckLockRelease` stayed active on wrong-owner stop) and `omit HalpSetVgaBase` observation (`qemu exit code: 37`, killed by PR #34 forbidden-line check).
