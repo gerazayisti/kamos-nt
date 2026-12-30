@@ -8,7 +8,5 @@
 
 const MM_HW_OPS *MmKernelHwOps(void);
 void             MmKernelEnableDirectMap(void);
-/* Compatibility stub (no-op under RFC-0003) kept until mm_init.c removes the call. */
-void MmKernelSetSpaceLock(const void *Lock);
 
 #endif /* KAMOS_ARCH_MM_HW_KERNEL_H */
