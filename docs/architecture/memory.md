@@ -138,6 +138,25 @@ is never called with a lock held. Security checks are not `ASSERT`s: they are ac
 Assumption A-3 (inbox A03): the handler and the table lookup are A03's; the table format and the
 rules above are mine.
 
+### Reconciliation and `CR2` policy (W2-16 C2 and C4, 2026-12-30)
+
+- **Table format (C4).** The live `.kfixup` table (`arch/x86_64/interrupts/fixup.h`,
+  `arch/x86_64/boot/kernel.ld`, `docs/architecture/interrupts.md`) stores **two** 64-bit words
+  `{FaultRip, ResumeRip}` per entry and matches `Tf->Rip` by **exact address**, not by a
+  three-word `[start, end)` range (ADR-0013). `MmCopyFromUser` and `MmCopyToUser` emit one
+  two-qword entry per faulting load/store instruction.
+- **`CR2` policy (C2, A01).** `KiExceptionDispatch` continues to match static `.kfixup` entries
+  by exact `RIP` at `PASSIVE_LEVEL` without filtering `CR2` to the user range in this slice,
+  because the existing Wave 1 test `pfpolicy static_table_fixup` exercises `.kfixup` against
+  `UNMAPPED_HIGH + 0x10` (`hal/ktest/test_exc.c:215`). Safety against kernel pointers is enforced
+  in `MmCopyFromUser` and `MmCopyToUser` by calling `MiIsUserRange` before any load or store and
+  rejecting `NULL` kernel buffers when `Length > 0`. Narrowing static `.kfixup` to user-range
+  `CR2` (and moving `static_table_fixup` off `UNMAPPED_HIGH`) requires a separate ADR-0013
+  amendment.
+- **SMAP gating.** `stac`/`clac` raise `#UD` on CPUs without SMAP (such as QEMU `qemu64`), so
+  the copy routine checks `CR4.SMAP` and brackets the loop with `stac`/`clac` only when enabled,
+  always clearing `AC` on both normal return and fixup resume.
+
 ## 7. Kernel stacks (design only)
 
 `MmCreateKernelStack(Size)` maps `Size` bytes of Active frames in the stack region (ADR-0005) and
