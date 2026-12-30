@@ -32,7 +32,16 @@ void HalWritePortUlong(USHORT Port, ULONG Value)
 ULONG64 ArchInitCpuFeatures(void)
 {
     ULONG   maxLeaf, a, b, c, d;
+    ULONG64 cr0, oldCr4, cr4;
     ULONG64 set = 0;
+
+    /*
+     * W3-A07 C8 / answer 8 (GPR-only Phase 6): kernel is built with -mgeneral-regs-only and
+     * per-thread FPU/SIMD save/restore is deferred to Phase 10. Set CR0.EM and clear CR0.MP so
+     * x87 instructions raise #NM, and clear CR4.OSFXSR defensively so SSE raises #UD.
+     */
+    cr0 = (ArchReadCr0() | CR0_EM) & ~CR0_MP;
+    ArchWriteCr0(cr0);
 
     __asm__ volatile("cpuid" : "=a"(maxLeaf), "=b"(b), "=c"(c), "=d"(d) : "a"(0), "c"(0));
     if (maxLeaf >= 7) {
@@ -44,8 +53,10 @@ ULONG64 ArchInitCpuFeatures(void)
             set |= CR4_SMAP;
         }
     }
-    if (set != 0) {
-        ArchWriteCr4(ArchReadCr4() | set);
+    oldCr4 = ArchReadCr4();
+    cr4    = (oldCr4 & ~CR4_OSFXSR) | set;
+    if (cr4 != oldCr4) {
+        ArchWriteCr4(cr4);
     }
     return set;
 }

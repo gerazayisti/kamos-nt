@@ -56,6 +56,8 @@ struct _KTHREAD {
     NTSTATUS           WaitStatus;
     ULONG64            SleepDeadline;
     DISPATCHER_HEADER *WaitObject;
+    void              *ThreadContext; /* Process/user thread object owned by higher layers (ps). */
+    void              *AddressSpace;  /* ADDRESS_SPACE * for user threads; NULL = kernel space. */
 #if KAMOS_DEBUG
     KE_HELD_LOCK Held[KE_MAX_HELD_LOCKS];
     ULONG        Depth;
@@ -159,6 +161,10 @@ void    KiEnqueueReadyLocked(KTHREAD *Thread);
 BOOLEAN KiSetEventLocked(KEVENT *Event);
 void KiWaitOnObjectLocked(DISPATCHER_HEADER *Header, const ULONG64 *Deadline, BOOLEAN HasDeadline);
 void KiWaitForReaperIdle(void);
+NTSTATUS       KeCreateThreadWithContext(KSTART_ROUTINE Start, void *Context, LONG Priority,
+                                         void *ThreadContext, void *AddressSpace, KTHREAD **Thread);
+void           KeSetThreadAddressSpace(KTHREAD *Thread, void *AddressSpace);
+void          *KeGetThreadContext(KTHREAD *Thread);
 ULONG64        KeTestGetReapedCount(void);
 KTHREAD       *KeTestGetWorkerThread(void);
 ULONG          KeTestGetCurrentLockDepth(void);

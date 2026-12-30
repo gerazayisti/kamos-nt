@@ -32,6 +32,8 @@ UCHAR KiDoubleFaultStack[KI_IST_STACK_SIZE] __attribute__((aligned(16)));
 UCHAR KiNmiStack[KI_IST_STACK_SIZE] __attribute__((aligned(16)));
 UCHAR KiMachineCheckStack[KI_IST_STACK_SIZE] __attribute__((aligned(16)));
 
+KCPU_SYSCALL_DATA KiCpuSyscallData __attribute__((aligned(16)));
+
 static TSS64   Tss __attribute__((aligned(16)));
 static ULONG64 Gdt[8] __attribute__((aligned(16)));
 
@@ -51,11 +53,14 @@ void ArchInitGdt(void)
              (((limit >> 16) & 0xF) << 48) | (((base >> 24) & 0xFF) << 56);
     Gdt[7] = base >> 32;
 
-    Tss.Rsp[0]    = (ULONG64)(uintptr_t)KiBootStackTop;
-    Tss.Ist[0]    = (ULONG64)(uintptr_t)KiDoubleFaultStack + KI_IST_STACK_SIZE;
-    Tss.Ist[1]    = (ULONG64)(uintptr_t)KiNmiStack + KI_IST_STACK_SIZE;
-    Tss.Ist[2]    = (ULONG64)(uintptr_t)KiMachineCheckStack + KI_IST_STACK_SIZE;
-    Tss.IoMapBase = sizeof Tss; /* beyond the limit: no I/O permission bitmap */
+    Tss.Rsp[0]                        = (ULONG64)(uintptr_t)KiBootStackTop;
+    Tss.Ist[0]                        = (ULONG64)(uintptr_t)KiDoubleFaultStack + KI_IST_STACK_SIZE;
+    Tss.Ist[1]                        = (ULONG64)(uintptr_t)KiNmiStack + KI_IST_STACK_SIZE;
+    Tss.Ist[2]                        = (ULONG64)(uintptr_t)KiMachineCheckStack + KI_IST_STACK_SIZE;
+    Tss.IoMapBase                     = sizeof Tss; /* beyond the limit: no I/O permission bitmap */
+    KiCpuSyscallData.KernelSyscallRsp = (ULONG64)(uintptr_t)KiBootStackTop;
+    KiCpuSyscallData.UserRspScratch   = 0;
+    KiCpuSyscallData.CurrentKThread   = NULL;
 
     ptr.Limit = sizeof Gdt - 1;
     ptr.Base  = (ULONG64)(uintptr_t)Gdt;
@@ -76,4 +81,9 @@ void ArchInitGdt(void)
                      :
                      : "rax", "memory");
     __asm__ volatile("ltr %0" : : "r"((USHORT)KI_SELECTOR_TSS));
+}
+
+void ArchSetTssRsp0(ULONG64 Rsp0)
+{
+    Tss.Rsp[0] = Rsp0;
 }
