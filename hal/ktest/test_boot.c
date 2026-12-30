@@ -6,6 +6,7 @@
  * and 4), not the values the boot code wrote.
  */
 
+#include "../../ntoskrnl/mm/mm_internal.h"
 #include "ktest_internal.h"
 
 #define KERNEL_VMA 0xFFFFFFFF80000000ull
@@ -15,6 +16,7 @@ extern char __kernel_phys_end[];
 extern char __text_start[];
 extern char __rodata_start[];
 extern char __data_start[];
+extern char KiPml4[];
 
 static void BootEntry(void)
 {
@@ -36,11 +38,13 @@ static void BootCpuState(void)
     KtNoteHex("cr4", cr4);
 }
 
-/* Effective rights of a virtual address from a walk of the live tables. */
+/* Effective rights and physical address of a virtual address from a walk of the live tables. */
 typedef struct _WALK {
     BOOLEAN Present;
     BOOLEAN Writable;
+    BOOLEAN User;
     BOOLEAN NoExecute;
+    ULONG64 Physical;
 } WALK;
 
 static const ULONG64 *TablePtr(ULONG64 Phys)
@@ -49,12 +53,12 @@ static const ULONG64 *TablePtr(ULONG64 Phys)
         Phys < (ULONG64)(uintptr_t)__kernel_phys_end) {
         return (const ULONG64 *)(Phys + KERNEL_VMA); /* the identity alias is gone */
     }
-    return (const ULONG64 *)(uintptr_t)Phys;
+    return (const ULONG64 *)(uintptr_t)(MI_DIRECT_MAP_BASE + Phys);
 }
 
 static WALK Walk(ULONG64 Va)
 {
-    WALK    w     = {false, true, false};
+    WALK    w     = {false, true, true, false, 0};
     ULONG64 table = ArchReadCr3() & 0x000FFFFFFFFFF000ull;
 
     for (int shift = 39; shift >= 12; shift -= 9) {
@@ -65,13 +69,18 @@ static WALK Walk(ULONG64 Va)
             return w;
         }
         w.Writable  = w.Writable && ((e & 2) != 0);
+        w.User      = w.User && ((e & 4) != 0);
         w.NoExecute = w.NoExecute || ((e >> 63) != 0);
         if ((shift == 30 || shift == 21) && (e & 0x80) != 0) {
-            break; /* large page: the leaf */
+            ULONG64 offsetMask = (1ull << shift) - 1ull;
+            w.Physical         = (e & 0x000FFFFFFFFFF000ull & ~offsetMask) | (Va & offsetMask);
+            w.Present          = true;
+            return w;
         }
         table = e & 0x000FFFFFFFFFF000ull;
     }
-    w.Present = true;
+    w.Present  = true;
+    w.Physical = table | (Va & 0xFFFull);
     return w;
 }
 
@@ -110,7 +119,7 @@ static void MapNullGuardAbsent(void)
     KTX_CHECK(!Walk(0).Present);
     KTX_CHECK(!Walk(0x8).Present);
     KTX_CHECK(!Walk(0xFFFF).Present);
-    KTX_CHECK(Walk(0x10000).Present); /* just above the guard: legacy area */
+    KTX_CHECK(!Walk(0x10000).Present); /* low identity map retired (W2-18) */
 }
 
 static void MapImageAliasRemoved(void)
@@ -119,15 +128,23 @@ static void MapImageAliasRemoved(void)
     KTX_CHECK(!Walk(((ULONG64)(uintptr_t)__kernel_phys_end) - 8).Present);
 }
 
-static void MapIdentityIsNx(void)
+static void MapIdentityRemoved(void)
 {
-    WALK w  = Walk(0xB8000);       /* VGA text: low 2 MiB, 4 KiB page */
-    WALK hi = Walk(0x40000000ull); /* 1 GiB: a 2 MiB page */
+    const ULONG64 *cr3Root = TablePtr(ArchReadCr3() & 0x000FFFFFFFFFF000ull);
+    const ULONG64 *kiPml4  = (const ULONG64 *)(const void *)KiPml4;
+    WALK           vga     = Walk(MI_DEVICE_BASE);
 
-    KTX_REQUIRE(w.Present);
-    KTX_CHECK(w.NoExecute);
-    KTX_REQUIRE(hi.Present);
-    KTX_CHECK(hi.NoExecute);
+    KTX_CHECK_EQ(cr3Root[0], 0);
+    KTX_CHECK_EQ(kiPml4[0], 0);
+    KTX_CHECK(!Walk(0x10000).Present);
+    KTX_CHECK(!Walk(0xB8000).Present);
+    KTX_CHECK(!Walk(0x40000000ull).Present);
+    KTX_REQUIRE(vga.Present);
+    KTX_CHECK(vga.Writable);
+    KTX_CHECK(!vga.User);
+    KTX_CHECK(vga.NoExecute);
+    KTX_CHECK_EQ(vga.Physical, 0xB8000ull);
+    KtNoteHex("vga", MI_DEVICE_BASE);
 }
 
 static void BootInfoShape(void)
@@ -201,6 +218,16 @@ const KTX_CASE KtBootCases[] = {
     {"map", "data_rw_nx", MapDataIsRwNx},
     {"map", "null_guard_absent", MapNullGuardAbsent},
     {"map", "image_alias_removed", MapImageAliasRemoved},
-    {"map", "identity_nx", MapIdentityIsNx},
+    {"map", "identity_removed", MapIdentityRemoved},
 };
 const size_t KtBootCaseCount = KAMOS_ARRAY_SIZE(KtBootCases);
+
+void KtScenarioIdmapRemoved(void)
+{
+    volatile const USHORT *vga = (volatile const USHORT *)(uintptr_t)0xB8000u;
+
+    kprintf("scenario idmap-removed: reading retired identity-mapped VGA address\n");
+    KiTestFixupClear();
+    (void)*vga;
+    KtScenarioFellThrough("idmap-removed");
+}

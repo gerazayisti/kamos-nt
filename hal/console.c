@@ -73,18 +73,26 @@ void kt_sink(const char *buf, size_t len)
     HalDebugConsoleWrite(buf, len);
 }
 
-#define VGA_BASE ((volatile uint16_t *)0xB8000)
+/* Uses identity-mapped 0xB8000 for early boot bug checks until MmInitializeKernel remaps VGA. */
+static volatile uint16_t *VgaBase = (volatile uint16_t *)0xB8000;
 #define VGA_COLS 80u
 #define VGA_ROWS 25u
 #define VGA_ATTR 0x1F00u /* white on blue */
 
+void HalpSetVgaBase(volatile uint16_t *Base)
+{
+    if (Base != NULL) {
+        VgaBase = Base;
+    }
+}
+
 static void VgaText(unsigned Row, const char *Text)
 {
     for (unsigned c = 0; c < VGA_COLS; c++) {
-        VGA_BASE[Row * VGA_COLS + c] = (uint16_t)(VGA_ATTR | ' ');
+        VgaBase[Row * VGA_COLS + c] = (uint16_t)(VGA_ATTR | ' ');
     }
     for (unsigned c = 0; c < VGA_COLS && *Text != '\0'; c++, Text++) {
-        VGA_BASE[Row * VGA_COLS + c] = (uint16_t)(VGA_ATTR | (UCHAR)*Text);
+        VgaBase[Row * VGA_COLS + c] = (uint16_t)(VGA_ATTR | (UCHAR)*Text);
     }
 }
 
