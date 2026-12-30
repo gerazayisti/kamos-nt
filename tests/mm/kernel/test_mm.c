@@ -242,6 +242,99 @@ static void LiveFaults(void)
     KtNoteHex("va", LIVE_FAULT_VA);
 }
 
+extern char MiUserCopySmapLoad[];
+extern char MiUserCopySmapStore[];
+extern char MiUserCopyNoSmapLoad[];
+extern char MiUserCopyNoSmapStore[];
+
+/* 512 GiB (PML4[1]): outside the 4 GiB boot identity map, so all 4 levels receive U/S=1. */
+#define USER_COPY_VA 0x0000008000000000ull
+#define RFLAGS_AC    (1ull << 18)
+
+static void UserCopy(void)
+{
+    PHYSICAL_ADDRESS page  = 0;
+    BOOLEAN          smap  = (ArchReadCr4() & CR4_SMAP) != 0;
+    ULONG64          expLd = (ULONG64)(uintptr_t)(smap ? MiUserCopySmapLoad : MiUserCopyNoSmapLoad);
+    ULONG64 expSt  = (ULONG64)(uintptr_t)(smap ? MiUserCopySmapStore : MiUserCopyNoSmapStore);
+    ULONG   before = KiLastException.Count;
+    UCHAR   src[64];
+    UCHAR   dst[64];
+    UCHAR  *direct;
+
+    for (unsigned i = 0; i < sizeof src; i++) {
+        src[i] = (UCHAR)(0xA5u ^ i);
+        dst[i] = 0;
+    }
+
+    /* Length 0 and rejected ranges must not fault. */
+    KTX_CHECK_EQ(MmCopyFromUser(dst, NULL, 0), STATUS_SUCCESS);
+    KTX_CHECK_EQ(MmCopyToUser(NULL, src, 0), STATUS_SUCCESS);
+    KTX_CHECK_EQ(MmCopyFromUser(NULL, (const void *)(uintptr_t)USER_COPY_VA, 1),
+                 STATUS_INVALID_PARAMETER);
+    KTX_CHECK_EQ(MmCopyToUser((void *)(uintptr_t)USER_COPY_VA, NULL, 1), STATUS_INVALID_PARAMETER);
+    KTX_CHECK_EQ(MmCopyFromUser(dst, NULL, 1), STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)0xFFFFu, 1), STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)0x7FFFFFFF0000ull, 1),
+                 STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)DIRECT_MAP_BASE, 1),
+                 STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(MmCopyToUser((void *)(uintptr_t)DIRECT_MAP_BASE, src, 1), STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)0xFFFFFFFFFFFFF000ull, 0x2000),
+                 STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(KiLastException.Count, before);
+
+    /* Mapped user-range copy (exercises SMAP stac/clac on max). */
+    KTX_REQUIRE_EQ(MmAllocatePhysicalPage(&page), STATUS_SUCCESS);
+    direct = (UCHAR *)(uintptr_t)(DIRECT_MAP_BASE + page);
+    for (unsigned i = 0; i < sizeof dst; i++) {
+        direct[i] = (UCHAR)(0x4Bu ^ i);
+    }
+    KTX_REQUIRE_EQ(MmMapPages((void *)(uintptr_t)USER_COPY_VA, page, 1,
+                              MM_PROT_READ | MM_PROT_WRITE | MM_PROT_USER),
+                   STATUS_SUCCESS);
+
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)USER_COPY_VA, sizeof dst),
+                 STATUS_SUCCESS);
+    KTX_CHECK_EQ(ArchReadRflags() & RFLAGS_AC, 0);
+    for (unsigned i = 0; i < sizeof dst; i++) {
+        KTX_CHECK_EQ(dst[i], (UCHAR)(0x4Bu ^ i));
+    }
+
+    KTX_CHECK_EQ(MmCopyToUser((void *)(uintptr_t)USER_COPY_VA, src, sizeof src), STATUS_SUCCESS);
+    KTX_CHECK_EQ(ArchReadRflags() & RFLAGS_AC, 0);
+    for (unsigned i = 0; i < sizeof src; i++) {
+        KTX_CHECK_EQ(direct[i], src[i]);
+    }
+
+    KTX_REQUIRE_EQ(MmUnmapPages((void *)(uintptr_t)USER_COPY_VA, 1), STATUS_SUCCESS);
+    MmFreePhysicalPage(page);
+    KTX_CHECK(!Walk(USER_COPY_VA).Present);
+
+    /* Unmapped copy must fault on the exact .kfixup instruction, resume, and clear AC. */
+    before = KiLastException.Count;
+    KTX_CHECK_EQ(MmCopyFromUser(dst, (const void *)(uintptr_t)USER_COPY_VA, 16),
+                 STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(ArchReadRflags() & RFLAGS_AC, 0);
+    KTX_CHECK_EQ(KiLastException.Count, before + 1);
+    KTX_CHECK_EQ(KiLastException.Vector, 14);
+    KTX_CHECK_EQ(KiLastException.Resumed, 1);
+    KTX_CHECK_EQ(KiLastException.Cr2, USER_COPY_VA);
+    KTX_CHECK_EQ(KiLastException.Rip, expLd);
+
+    before = KiLastException.Count;
+    KTX_CHECK_EQ(MmCopyToUser((void *)(uintptr_t)USER_COPY_VA, src, 16), STATUS_ACCESS_VIOLATION);
+    KTX_CHECK_EQ(ArchReadRflags() & RFLAGS_AC, 0);
+    KTX_CHECK_EQ(KiLastException.Count, before + 1);
+    KTX_CHECK_EQ(KiLastException.Vector, 14);
+    KTX_CHECK_EQ(KiLastException.Resumed, 1);
+    KTX_CHECK_EQ(KiLastException.Cr2, USER_COPY_VA);
+    KTX_CHECK_EQ(KiLastException.Rip, expSt);
+
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+    KtNoteU64("smap", smap ? 1 : 0);
+}
+
 const KTX_CASE KtMmCases[] = {
     {"mm", "frame_roundtrip", FrameRoundtrip},
     {"mm", "direct_map", DirectMapWalk},
@@ -249,5 +342,6 @@ const KTX_CASE KtMmCases[] = {
     {"mm", "translate_image", TranslateImage},
     {"mm", "live_mapping", LiveMapping},
     {"mm", "live_faults", LiveFaults},
+    {"mm", "user_copy", UserCopy},
 };
 const size_t KtMmCaseCount = KAMOS_ARRAY_SIZE(KtMmCases);
