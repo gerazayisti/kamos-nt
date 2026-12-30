@@ -67,7 +67,7 @@ Each agent updates only its own rows. Blocked work stays blocked here; nobody wo
 | W2-13 | Update HAL, MM and KE status after A10 replay | A03, A04, A05 | **Done** 2026-12-30: `hal.md`, `mm.md`, `ke.md` synced with Linux `CROSS=` replay (`5a6a08e`), pinned-compiler `main` CI `52601915408` (`536a386`, 16/16 `success`, `W2-O10` 1/1/0), and founder WSL2 paste (`0e25df1`) | | [Evidence](../testing/evidence.md#wave-2-w2-o10-pinned-compiler-ci-run-2026-12-29), [Plan](tasks/W2-plan.md) |
 | W2-14 | Methodology: IRQL handover from `hal/` to A05 | A05, A03 | Open: note only, no code | A01 acceptance before code | [Plan](tasks/W2-plan.md) |
 | W2-15 | Methodology: kernel stacks with guard pages | A04 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
-| W2-16 | Methodology: user copy and `.kfixup` | A04, A03 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
+| W2-16 | Methodology: user copy and `.kfixup` | A04, A03 | **Implemented** on `agent/a04/p3-w2-16-usercopy` (C2 `CR2` policy & C4 reconciliation committed first in `a98166e`; `usercopy.asm` + `mm_usercopy.c` + `mm user_copy`): awaiting pinned-compiler CI (incl. SMAP on `max`) and review | Pinned CI + review | [Plan](tasks/W2-plan.md) |
 | W2-17 | Methodology: pool growth and release at `DISPATCH_LEVEL` | A04, A05 | Blocked | W2-14 accepted | [Plan](tasks/W2-plan.md) |
 | W2-18 | Methodology: retire the low identity map | A04, A03 | Blocked | Boot-test and VGA migration planned | [Plan](tasks/W2-plan.md) |
 | W2-19 | Methodology: UP threads, scheduler, waits, DPC bound | A05 | Blocked | W2-14 through W2-17 accepted | [Plan](tasks/W2-plan.md) |

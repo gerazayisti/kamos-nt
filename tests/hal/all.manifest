@@ -84,5 +84,8 @@ require mm pool_tag
 require mm translate_image
 require mm live_mapping
 require mm live_faults
+require mm user_copy
 line ^EXC-PF cr2=0xffffa0ffffffe000 present=1 write=1 user=0 rsvd=0 fetch=0$
 line ^EXC-PF cr2=0xffffa0ffffffe000 present=0 write=0 user=0 rsvd=0 fetch=0$
+line ^EXC v=14 err=0x0 rip=0x[0-9a-f]{16} cs=0x8 rflags=0x[0-9a-f]+ rsp=0x[0-9a-f]{16} cr2=0x0000008000000000 irql=0 name=PF action=resume$
+line ^EXC v=14 err=0x2 rip=0x[0-9a-f]{16} cs=0x8 rflags=0x[0-9a-f]+ rsp=0x[0-9a-f]{16} cr2=0x0000008000000000 irql=0 name=PF action=resume$
