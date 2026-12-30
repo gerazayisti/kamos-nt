@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 The Kamos-NT Authors
+#
+# Kamos-NT system call table (ADR-0006).
+# Owner: A07.
+#
+# Service numbers belong strictly to Kamos-NT and are never copied from any
+# Windows release (ADR-0012). Changing existing numbers requires an RFC.
+#
+# Row format (whitespace-separated fields; blank lines and '#' comments ignored):
+#   <num> <name> <arg_count> <CORE|KTEST>
+#
+#   num       Non-negative decimal Kamos-NT service number (dense, starting at 0).
+#   name      Service symbol name.
+#   arg_count Total argument count (args 1-4 in r10, rdx, r8, r9;
+#             args 5+ read once from [rsp+0x28] and above via MmCopyFromUser).
+#   CORE      Always compiled into the kernel (even when KAMOS_KTEST=0).
+#   KTEST     Bring-up/test service compiled only when KAMOS_KTEST=1
+#             (W3-A07 review answer 7 and condition C8).
+#
+# Keep ntoskrnl/ps/ps_internal.h and ntoskrnl/ps/ps_scdecode.c synchronized
+# with this table for both KAMOS_KTEST=1 and KAMOS_KTEST=0 builds.
+
+0  NtTerminateProcess   1  CORE
+1  NtTestPing           2  KTEST
+2  NtTestStackArgs      6  KTEST
+3  NtTestProbeRead      2  KTEST
+4  NtDebugWrite         2  KTEST
+5  NtTestBadSysretRip   1  KTEST
