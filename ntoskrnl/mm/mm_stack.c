@@ -57,6 +57,7 @@ void *MiCreateKernelStack(MM_CONTEXT *Mm, SIZE_T Size)
 
     if (Mm == NULL || Mm->Hw == NULL || Mm->Frames == NULL) {
         MI_STOP(MM_STOP_SPACE_BAD, (ULONG_PTR)Mm, Size, 0);
+        return NULL;
     }
     ASSERT(Mm->Hw->GetCurrentIrql(Mm->Hw->Context) == PASSIVE_LEVEL);
     if (Mm->Hw->GetCurrentIrql(Mm->Hw->Context) != PASSIVE_LEVEL) {
@@ -119,6 +120,7 @@ void MiDeleteKernelStack(MM_CONTEXT *Mm, void *StackTop, SIZE_T Size)
 
     if (Mm == NULL || Mm->Hw == NULL || Mm->Frames == NULL) {
         MI_STOP(MM_STOP_SPACE_BAD, topVa, Size, 1);
+        return;
     }
     if (StackTop == NULL && Size == 0) {
         return;
@@ -126,10 +128,12 @@ void MiDeleteKernelStack(MM_CONTEXT *Mm, void *StackTop, SIZE_T Size)
     ASSERT(Mm->Hw->GetCurrentIrql(Mm->Hw->Context) == PASSIVE_LEVEL);
     if (Mm->Hw->GetCurrentIrql(Mm->Hw->Context) != PASSIVE_LEVEL) {
         MI_STOP(MM_STOP_SPACE_BAD, topVa, Size, 2);
+        return;
     }
     pages = MiStackRoundPages(Size);
     if (StackTop == NULL || pages == 0) {
         MI_STOP(MM_STOP_SPACE_BAD, topVa, Size, 3);
+        return;
     }
     for (ULONG i = 0; i < MI_MAX_KERNEL_STACKS; i++) {
         if (Mm->Stacks[i].InUse != 0 && Mm->Stacks[i].Top == topVa) {
@@ -139,6 +143,7 @@ void MiDeleteKernelStack(MM_CONTEXT *Mm, void *StackTop, SIZE_T Size)
     }
     if (slot == NULL || slot->Pages != pages) {
         MI_STOP(MM_STOP_SPACE_BAD, topVa, Size, slot != NULL ? slot->Pages : 0);
+        return;
     }
 
     bottomVa = topVa - (pages << PAGE_SHIFT);
@@ -176,6 +181,7 @@ void MiCountFramesWalk(const MM_FRAME_DB *Db, ULONG64 *Free, ULONG64 *Active, UL
 
     if (Db == NULL || Db->Hw == NULL || Db->Pfn == NULL) {
         MI_STOP(MM_STOP_SPACE_BAD, (ULONG_PTR)Db, 0, 4);
+        return;
     }
     Db->Hw->AcquireLock(Db->Hw->Context, LOCK_RANK_FRAME_DB, &Db->Lock);
     for (ULONG64 i = 0; i < Db->FrameCount; i++) {
