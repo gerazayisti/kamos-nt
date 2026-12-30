@@ -593,14 +593,14 @@ void KtScenarioMutexWrongOwner(void)
     KeInstallDispatchHandler();
     ctx.Held = 0u;
     KeInitializeMutex(&ctx.Mutex, LOCK_RANK_ADDRESS_SPACE);
-    KeAcquireMutex(&ctx.Mutex);
-    __atomic_store_n(&ctx.Held, 1u, __ATOMIC_RELEASE);
     if (NT_SUCCESS(KeCreateThread(WrongOwnerReleaser, &ctx, KE_PRIORITY_DEFAULT, NULL))) {
+        KeAcquireMutex(&ctx.Mutex);
+        __atomic_store_n(&ctx.Held, 1u, __ATOMIC_RELEASE);
         for (ULONG i = 0; i < 100000u; i++) {
             KeYieldThread();
         }
+        KeReleaseMutex(&ctx.Mutex);
     }
-    KeReleaseMutex(&ctx.Mutex);
     KtScenarioFellThrough("mutex-wrong-owner");
 }
 

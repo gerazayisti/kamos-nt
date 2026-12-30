@@ -1,4 +1,4 @@
 # A spinlock of rank 60 cannot be acquired under rank 70.
 exit 37
-line ^ASSERT FAILED: Held\[last\]\.Rank < Rank .* at ntoskrnl/ke/ke_lock\.c:[0-9]+$
+line ^ASSERT FAILED: self->Held\[last\]\.Rank < Rank .* at ntoskrnl/ke/ke_lock\.c:[0-9]+$
 line ^KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x[0-9a-f]+ P2=0x0 P3=0x0 P4=0x0$
