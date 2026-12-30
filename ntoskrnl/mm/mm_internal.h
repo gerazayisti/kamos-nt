@@ -51,6 +51,18 @@ struct _ADDRESS_SPACE {
     char             Lock; /* LOCK_RANK_ADDRESS_SPACE. Address identifies the lock. */
 };
 
+#define MI_MAX_KERNEL_STACKS 256u
+#define MI_STACK_SLOT_PAGES  256u /* 1 MiB slot: bottom guard + up to 254 usable + >=1 top gap */
+#define MI_STACK_MAX_PAGES   (MI_STACK_SLOT_PAGES - 2u)
+#define MI_STACK_SLOT_SIZE   ((ULONG64)MI_STACK_SLOT_PAGES << PAGE_SHIFT)
+
+typedef struct _MM_STACK_SLOT {
+    ULONG_PTR GuardVa;
+    ULONG_PTR Top;
+    SIZE_T    Pages;
+    ULONG     InUse;
+} MM_STACK_SLOT;
+
 struct _MM_CONTEXT {
     const MM_HW_OPS *Hw;
     MM_FRAME_DB     *Frames;
@@ -59,6 +71,7 @@ struct _MM_CONTEXT {
     ADDRESS_SPACE    KernelSpace;
     ADDRESS_SPACE   *Current;
     MM_POOL          Pool;
+    MM_STACK_SLOT    Stacks[MI_MAX_KERNEL_STACKS];
 };
 
 /* The context used by the Mm* functions of mm.h (mm_api.c). */
@@ -109,5 +122,12 @@ BOOLEAN MiIsDirectMap(ULONG_PTR Address);
 
 /* Page-table pages in the structure rooted at Root (diagnostic; the host tests cross-check). */
 ULONG64 MiCountTables(const MM_CONTEXT *Mm, PHYSICAL_ADDRESS Root, BOOLEAN KernelHalfToo);
+
+/* Kernel stacks with a bottom guard page (mm_stack.c, W2-15). */
+void   *MiCreateKernelStack(MM_CONTEXT *Mm, SIZE_T Size);
+void    MiDeleteKernelStack(MM_CONTEXT *Mm, void *StackTop, SIZE_T Size);
+BOOLEAN MiIsKernelStackGuard(const MM_CONTEXT *Mm, ULONG64 Address);
+void MiCountFramesWalk(const MM_FRAME_DB *Db, ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable);
+void MiQueryGlobalFrameCounts(ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable);
 
 #endif /* KAMOS_NTOSKRNL_MM_INTERNAL_H */
