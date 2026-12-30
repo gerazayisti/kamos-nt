@@ -208,7 +208,7 @@ _Noreturn void KtMain(void)
 {
     char      sel[64];
     int       n = HalpFwCfgReadFile("opt/kamos/test", sel, sizeof sel);
-    KTX_TABLE tables[5];
+    KTX_TABLE tables[6];
     unsigned  failed;
 
     if (n == -2) {
@@ -237,6 +237,8 @@ _Noreturn void KtMain(void)
     tables[3].Count = KtMmCaseCount;
     tables[4].Cases = KtKeCases;
     tables[4].Count = KtKeCaseCount;
+    tables[5].Cases = KtObCases;
+    tables[5].Count = KtObCaseCount;
     failed          = RunTables(tables, KAMOS_ARRAY_SIZE(tables));
     HalHaltSystem(failed == 0 ? HAL_EXIT_TESTS_PASSED : HAL_EXIT_TESTS_FAILED);
 }
