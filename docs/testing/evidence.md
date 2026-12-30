@@ -727,3 +727,155 @@ mutation-check-w2-18 (debug, qemu64): ALL 2 KILLED
 ```
 
 Scope limits preserved: `debug` / `qemu64` only for KE C7 and HAL C8 (`release` and `max` were not dispatched); `OB` mutations ran on host GCC ASan/UBSan only. Same KE C7 caveats (`global shared Held[]/Depth` debug-only; `KiCheckLockRelease` stayed active on wrong-owner stop) and `omit HalpSetVgaBase` observation (`qemu exit code: 37`, killed by PR #34 forbidden-line check).
+
+## Wave 3 / Phase 6 (`W3-A07`) CI runs, 2026-12-30
+
+Evidence below is **CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay. **`G-W2` and `G-W3` remain OPEN and unsigned.** Timer band `0.98..1.02` unchanged.
+
+| PR / Merge SHA | Head SHA | Scope | PR CI / `main` CI | Observed result | Label |
+|---|---|---|---|---|---|
+| PR #43 (`216dfcc`) | `7c702ec78f6d4f39621023755779bec188efccc3` | Separate dated founder sequencing waiver (`docs/coordination/tasks/W3-A07-waiver.md`; clears `W3-A07` C1; `G-W2` stays OPEN) | PR [`52752472821`](https://github.com/gerazayisti/kamos-nt/actions/runs/52752472821) (16/16 `success`); `main` [`52754248822`](https://github.com/gerazayisti/kamos-nt/actions/runs/52754248822) (`cancelled`) | Docs-only waiver merged before any `W3-A07` code | CI only (Linux) |
+| PR #44 (`b64281c`) | `784381cc102dacb737b1897bbe0954ff0cc30968` | Slice 2 arch & scheduler plumbing (`swapgs`, `TSS.RSP0`, `KiCpuSyscallData`, `CR0.EM`/`CR4.OSFXSR=0`, `ADR-0013` rule 3 hooks, `MmSwitchAddressSpace`) | PR [`52754837247`](https://github.com/gerazayisti/kamos-nt/actions/runs/52754837247) (16/16 `success`); `main` [`52755498275`](https://github.com/gerazayisti/kamos-nt/actions/runs/52755498275) (`cancelled`) | 16/16 PR jobs `success` | CI only (Linux, TCG) |
+| PR #45 (`60e0c6a`) | `859fee8f9064fb179dfc0a7e73c389533cb93506` | Slice 1 parsers (`sdk/syscalls/table.def`, `ps_initrd.c`, `ps_elf.c`, `ps_scdecode.c`, `tests/ps/host/test_ps.{c,srcs}`) | PR [`52754920095`](https://github.com/gerazayisti/kamos-nt/actions/runs/52754920095) (16/16 `success`); `main` [`52756713197`](https://github.com/gerazayisti/kamos-nt/actions/runs/52756713197) (16/16 `success`) | `Host unit tests`: GCC 13.3.0 & Clang 18.1.3 ASan/UBSan each `test test_ps: KTEST-END pass=8 fail=0 skip=0`, `12 program(s), 0 bad`, `test-host: PASS` (`freestanding: SKIPPED`) | CI only (Linux, TCG) |
+| PR #46 (`f7df27f`) | `6948ffd1413635da3d1e09f6b26bcf25302fdb16` | Slices 3–4 (`ps_kernel.h`, `ps_process.c`, `arch/x86_64/syscall/entry.asm`, `ps_syscall.c`, `PspInitSyscallMsrs()`) | PR [`52757507033`](https://github.com/gerazayisti/kamos-nt/actions/runs/52757507033) (16/16 `success`); `main` [`52759414381`](https://github.com/gerazayisti/kamos-nt/actions/runs/52759414381) (16/16 `success`) | 16/16 PR & `main` jobs `success` | CI only (Linux, TCG) |
+| PR #47 (`50ee6ae`) | `5f67dfe03670d80e0a6b5378816a67678e951d13` | `tests/ps/mutation-check.sh` + `ps-host-mutations` / `ps-qemu-mutations` workflow jobs | PR [`52759882127`](https://github.com/gerazayisti/kamos-nt/actions/runs/52759882127) (16/16 `success`); `main` [`52760341824`](https://github.com/gerazayisti/kamos-nt/actions/runs/52760341824) (16/16 `success`) | 16/16 PR & `main` jobs `success` | CI only (Linux, TCG) |
+| PR #48 (`81db7de`) | `7710e79e0e3a0ab092fedef134e3e72e8a442876` | Slice 5 ring-3 user ELF64 suite, initrd packing, QEMU `ps` tests (`hello.asm`, `user.ld`, `hal/ktest/test_ps.c`, `Makefile`, `tests/hal/all.manifest`) | PR [`52760289781`](https://github.com/gerazayisti/kamos-nt/actions/runs/52760289781) (16/16 `success`); `main` [`52760743297`](https://github.com/gerazayisti/kamos-nt/actions/runs/52760743297) (16/16 `success`) | `Host unit tests` (`163299020945`): `test_ps` 8/8 GCC+Clang. `W2-O10` (`163299176564`): `MmInitializeKernel=1 KiPml4=1 HalpTestHoldTimerEoi=1, 1, 0`, `check-w2-o10: PASS`. Timer ratios: `qemu64/debug` (`163299176826`) `0.999964` (`10.000086`/`10.000444 s`), `max/debug` (`163299176767`) `0.999985` (`10.000281`/`10.000432 s`), `qemu64/release` (`163299176709`) `0.999961` (`10.000106`/`10.000499 s`), `max/release` (`163299176970`) `0.999979` (`10.000161`/`10.000370 s`) | CI only (Linux, TCG) |
+
+Verbatim excerpts from PR #45 (`52754920095`, `Host unit tests`):
+
+```text
+== [gcc] gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+test test_ps: KTEST-END pass=8 fail=0 skip=0
+tests [gcc]: 12 program(s), 0 bad
+== [clang] Ubuntu clang version 18.1.3 (1ubuntu1)
+test test_ps: KTEST-END pass=8 fail=0 skip=0
+tests [clang]: 12 program(s), 0 bad
+freestanding: SKIPPED, no cross compiler at /home/runner/opt/cross/bin/x86_64-elf-gcc
+test-host: PASS
+```
+
+Verbatim excerpts from PR #48 (`52760289781`, downloaded scenario and boot artifacts across all 4 cells):
+
+```text
+# All 4 cells (scenario-all-*.log; boot-*/serial.log also print all 6 KTEST ps lines and KTEST-END pass=70 fail=0 skip=0):
+KTEST ps abi PASS segs=2 stubs=6 entry=0x140000000
+PS-RING3-OK
+KTEST ps syscall_ok PASS leaked_blocks=0 exit=0x0 syscalls=11 stack_sum=660
+KTEST ps syscall_badptr PASS leaked_blocks=0 exit=0x0 syscalls=4
+SYSRET reject rip=0x0000800000000000 action=terminate_process
+SYSRET reject rip=0xffffffff80000000 action=terminate_process
+KTEST ps sysret_canon PASS leaked_blocks=0 rejected=2 iret_forced=3
+EXC v=14 err=0x6 rip=0x0000000140000006 cs=0x2b rflags=0x246 rsp=0x00007ffff0004fc0 cr2=0x0000000000000000 irql=0 name=PF action=terminate_process
+KTEST ps user_pf PASS leaked_blocks=0 exit=0xc0000005
+KTEST ps lifecycle PASS leaked_blocks=0 exit_a=0x41 exit_b=0x42
+KTEST-END pass=70 fail=0 skip=0
+
+# All 4 cells (scenario-lifecycle-10k-*.log):
+KTEST sched lifecycle_10k PASS cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0
+KTEST-END pass=1 fail=0 skip=0
+```
+
+## Wave 3 Mutation checks CI run `52760744766` (26/26 executions KILLED), 2026-12-30
+
+GitHub Actions [`Mutation checks` run `52760744766`](https://github.com/gerazayisti/kamos-nt/actions/runs/52760744766) on `main` (`workflow_dispatch`, commit `81db7decdc8184821760aa028d1d2d20f9e93521`, PR #48 merge; `createdAt` `2026-12-30T13:33:39Z`, `updatedAt` `2026-12-30T13:35:46Z`, conclusion `success`, **6/6 jobs `success`**). Inputs: `debug`, `max` for QEMU jobs; host ASan/UBSan for MM, OB, and PS-host jobs. Total: **26/26 mutation executions `KILLED`** (`8` MM + `5` OB + `4` KE + `2` HAL + `2` PS-host [`M1`, `M3-host`] + `5` PS-QEMU [`M2`, `M3-kernel`, `M4`, `M5`, `M6`], covering all six distinct PS mutants `M1`–`M6` with `M3` checked on both host and kernel) plus `check-ktest0: PASS` in both PS jobs. **Evidence below is CI only (Linux) — not WSL2 or hardware**, not KVM, and not an independent local A10 replay.
+
+| Job | ID / Artifact | Observed summary | Label |
+|---|---|---|---|
+| `MM mutation checks (host ASan/UBSan)` | `163300563527` / `mm-mutation-log` (`18245606712`) | **8/8 MM mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `OB W3-A06 C8 mutation checks (host ASan/UBSan)` | `163300563411` / `ob-mutation-log` (`18243694079`) | **5/5 OB W3-A06 C8 mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `KE W2-19 C7 mutation checks (max, debug)` | `163300563518` / `ke-mutation-log-max-debug` (`18244727342`) | **4/4 KE W2-19 C7 mutations KILLED** (`success`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+| `HAL W2-18 C8 mutation checks (max, debug)` | `163300563149` / `hal-w2-18-mutation-log-max-debug` (`18244088467`) | **2/2 HAL W2-18 C8 mutations KILLED** (`success`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+| `PS W3-A07 C9 host mutations (ASan/UBSan)` | `163300563535` / `ps-host-mutation-log` (`18245192862`) | **2/2 PS host mutations KILLED** (`M1`, `M3-host`) + **`check-ktest0: PASS`** (host-freestanding GCC) | CI only (Linux, host GCC ASan/UBSan) |
+| `PS W3-A07 C9 QEMU mutations (max, debug)` | `163300563687` / `ps-qemu-mutation-log-max-debug` (`18244919379`) | **5/5 PS QEMU mutations KILLED** (`M2`, `M3-kernel`, `M4`, `M5`, `M6`) + **`check-ktest0: PASS`** (cross `x86_64-elf-gcc`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+
+Verbatim `ps-host-mutation-check.log` (`52760744766`):
+
+```text
+BASELINE  PASS  (KTEST-END pass=8 fail=0 skip=0)
+KILLED    M1: omit rax >> 32 check  by: ps/test_scdecode_table_and_rax
+KILLED    M3-host: bypass PsSyscallValidateReturnRip  by: ps/test_scdecode_rip_rflags_and_stub
+mutation-check (host gcc): 2/2 KILLED
+=== KAMOS_KTEST=0 gate check (host-freestanding gcc (cross compiler absent)) ===
+PASS  nm KAMOS_KTEST=0: zero test symbols in ps_syscall.o and ps_scdecode.o
+PASS  nm KAMOS_KTEST=1 positive control: found PspHandleTestSyscall PspSetSyscallTestState PspQuerySyscallStats PspForceIret PspSyscallStats
+PASS  host test_ps (-DKAMOS_KTEST=0, gcc): KTEST-END pass=8 fail=0 skip=0
+check-ktest0: PASS
+```
+
+Verbatim `ps-qemu-mutation-check-debug-max.log` (`52760744766`):
+
+```text
+=== KAMOS_KTEST=0 gate check (cross /home/runner/opt/cross/bin/x86_64-elf-gcc) ===
+PASS  nm KAMOS_KTEST=0: zero test symbols in ps_syscall.o and ps_scdecode.o
+PASS  nm KAMOS_KTEST=1 positive control: found PspHandleTestSyscall PspSetSyscallTestState PspQuerySyscallStats PspForceIret PspSyscallStats
+PASS  host test_ps (-DKAMOS_KTEST=0, gcc): KTEST-END pass=8 fail=0 skip=0
+check-ktest0: PASS
+=== MUTATION: M2: skip MmCopyFromUser on stack args (profile=debug, cpu=max, scenario=all) ===
+KILLED    M2: skip MmCopyFromUser on stack args  by: all (cpu=max)
+PROBLEM: test ps sysret_canon is FAIL, expected PASS
+PROBLEM: no serial line matches /^PS-RING3-OK$/
+VERDICT FAIL (build/debug/kamos.iso): 6 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-max.log.out)
+run-scenarios (debug, max): FAIL
+=== MUTATION: M3-kernel: bypass PsSyscallValidateReturnRip call (profile=debug, cpu=max, scenario=all) ===
+KILLED    M3-kernel: bypass PsSyscallValidateReturnRip call  by: all (cpu=max)
+PROBLEM: no serial line matches /^SYSRET reject rip=0x0000800000000000 action=terminate_process$/
+PROBLEM: no serial line matches /^SYSRET reject rip=0xffffffff80000000 action=terminate_process$/
+VERDICT FAIL (build/debug/kamos.iso): 5 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-max.log.out)
+run-scenarios (debug, max): FAIL
+=== MUTATION: M4: skip ArchSetTssRsp0 in KiSwitchLocked (profile=debug, cpu=max, scenario=all) ===
+KILLED    M4: skip ArchSetTssRsp0 in KiSwitchLocked  by: all (cpu=max)
+PROBLEM: required test ps lifecycle is missing
+PROBLEM: forbidden line /KAMOS STOP/: 'KAMOS STOP 0x00000002 UNHANDLED_EXCEPTION P1=0xe P2=0xffff800000183000 P3=0x11 P4=0xffff800000183000'
+VERDICT FAIL (build/debug/kamos.iso): 5 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-max.log.out)
+run-scenarios (debug, max): FAIL
+=== MUTATION: M5: skip MmSwitchAddressSpace in KiSwitchLocked (profile=debug, cpu=max, scenario=all) ===
+KILLED    M5: skip MmSwitchAddressSpace in KiSwitchLocked  by: all (cpu=max)
+PROBLEM: no serial line matches /^SYSRET reject rip=0x0000800000000000 action=terminate_process$/
+PROBLEM: no serial line matches /^SYSRET reject rip=0xffffffff80000000 action=terminate_process$/
+VERDICT FAIL (build/debug/kamos.iso): 9 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-max.log.out)
+run-scenarios (debug, max): FAIL
+=== MUTATION: M6: remove stac/clac in MiUserCopyRaw (SMAP) (profile=debug, cpu=max, scenario=all) ===
+KILLED    M6: remove stac/clac in MiUserCopyRaw (SMAP)  by: all (cpu=max)
+PROBLEM: test ps lifecycle is FAIL, expected PASS
+PROBLEM: no serial line matches /^PS-RING3-OK$/
+VERDICT FAIL (build/debug/kamos.iso): 6 problem(s)
+scenario all: FAIL (see build/debug/scenario-all-max.log.out)
+run-scenarios (debug, max): FAIL
+mutation-check (debug, max): 5/5 KILLED
+```
+
+Verbatim summaries from `mm-mutation-check.log`, `ob-mutation-check.log`, `ke-mutation-check-debug-max.log`, and `hal-w2-18-mutation-check-debug-max.log` (`52760744766`):
+
+```text
+# mm-mutation-check.log: 8/8 KILLED (no W^X check; no user-frame state check; no rollback of leaves;
+#   no pruning after rollback; no TLB invalidation; address-space lock taken at rank 70;
+#   double free not detected; pool trailer not checked)
+
+# ob-mutation-check.log:
+BASELINE  PASS  (KTEST-END pass=7 fail=0 skip=0)
+KILLED    remove generation check  by: ob/ob_handles ob/ob_deferred_delete ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    remove DesiredAccess check  by: ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    skip ascending address order in ObiDuplicateHandle  by: ob/ob_access_dup
+KILLED    invoke DeleteProcedure at DISPATCH_LEVEL  by: sanitizer/crash (rc=98: tests/ob/host/test_ob.c:627:15: runtime error: load of null pointer of type 'struct KWORK_ITEM')
+KILLED    remove ValidAccessMask check in ObiInsertHandle  by: ob/ob_access_dup
+mutation-check (host gcc): 5/5 KILLED
+
+# ke-mutation-check-debug-max.log:
+KILLED    remove DPC drain cap  by: all
+KILLED    global shared Held[]/Depth  by: all
+KILLED    skip deferred stack reap  by: lifecycle-10k
+KILLED    disable wrong-owner mutex stop  by: mutex-wrong-owner
+mutation-check (debug, max): ALL 4 KILLED
+
+# hal-w2-18-mutation-check-debug-max.log:
+KILLED    skip pml4[0] clear  by: all idmap-removed
+PROBLEM: forbidden line /^EXC-PF cr2=0x00000000000b8000 present=0 write=1/: 'EXC-PF cr2=0x00000000000b8000 present=0 write=1 user=0 rsvd=0 fetch=0'
+KILLED    omit HalpSetVgaBase  by: idmap-removed
+mutation-check-w2-18 (debug, max): ALL 2 KILLED
+```
+
+Scope limits preserved: `debug` / `max` only for KE C7, HAL C8, and PS C9 QEMU mutations (`release` and `qemu64` were not dispatched in `52760744766`; note `M6` requires SMAP on `max`, and `52726436474`/`52749258329` already covered `debug`/`qemu64` for KE/HAL). Same KE C7 caveats (`global shared Held[]/Depth` debug-only; `KiCheckLockRelease` stayed active on wrong-owner stop).
