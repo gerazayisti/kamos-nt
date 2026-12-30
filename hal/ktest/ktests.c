@@ -178,6 +178,11 @@ static void ScenarioRankInversion(void)
     KtScenarioFellThrough("lock-rank");
 }
 
+unsigned KtRunSingleTable(const KTX_TABLE *Table)
+{
+    return RunTables(Table, 1u);
+}
+
 static const struct {
     const char *Name;
     void (*Run)(void);
@@ -194,13 +199,15 @@ static const struct {
     {"irql-lower-section", KtScenarioLowerInSection},
     {"stack-guard", KtScenarioStackGuard},
     {"pool-paged-dispatch", KtScenarioPoolPagedDispatch},
+    {"lifecycle-10k", KtScenarioLifecycle10k},
+    {"mutex-wrong-owner", KtScenarioMutexWrongOwner},
 };
 
 _Noreturn void KtMain(void)
 {
     char      sel[64];
     int       n = HalpFwCfgReadFile("opt/kamos/test", sel, sizeof sel);
-    KTX_TABLE tables[4];
+    KTX_TABLE tables[5];
     unsigned  failed;
 
     if (n == -2) {
@@ -227,6 +234,8 @@ _Noreturn void KtMain(void)
     tables[2].Count = KtIrqlCaseCount;
     tables[3].Cases = KtMmCases;
     tables[3].Count = KtMmCaseCount;
+    tables[4].Cases = KtKeCases;
+    tables[4].Count = KtKeCaseCount;
     failed          = RunTables(tables, KAMOS_ARRAY_SIZE(tables));
     HalHaltSystem(failed == 0 ? HAL_EXIT_TESTS_PASSED : HAL_EXIT_TESTS_FAILED);
 }

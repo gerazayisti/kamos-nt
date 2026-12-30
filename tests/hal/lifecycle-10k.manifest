@@ -1,0 +1,10 @@
+# W2-19 C5: 10 000 create/exit/reap cycles run in a dedicated boot so all.manifest and its
+# 0.98-1.02 TCG timer band remain untouched.
+exit 33
+line ^Kamos-NT kernel 0\.1\.0 \((debug|release)\) x86_64$
+line ^MM ready frames=[0-9]+ free=[0-9]+$
+forbid KAMOS STOP
+forbid ASSERT FAILED
+forbid panic
+require sched lifecycle_10k
+line ^KTEST sched lifecycle_10k PASS .*cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0$

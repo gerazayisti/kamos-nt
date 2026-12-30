@@ -145,3 +145,29 @@ void MiQueryGlobalFrameCounts(ULONG64 *Free, ULONG64 *Active, ULONG64 *PageTable
 {
     MiCountFramesWalk(MiMm()->Frames, Free, Active, PageTable);
 }
+
+void MiQueryGlobalPoolStats(ULONG64 *LiveBlocks, ULONG64 *LiveBytes, ULONG64 *SlabPages,
+                            ULONG64 *LargePages)
+{
+    MM_POOL *pool  = &MiMm()->Pool;
+    ULONG64  bytes = 0u;
+
+    pool->Hw->AcquireLock(pool->Hw->Context, LOCK_RANK_POOL, &pool->Lock);
+    for (ULONG i = 0; i < pool->TagCount; i++) {
+        bytes += pool->Tags[i].BytesInUse;
+    }
+    bytes += pool->Other.BytesInUse;
+    if (LiveBlocks != NULL) {
+        *LiveBlocks = pool->Live;
+    }
+    if (LiveBytes != NULL) {
+        *LiveBytes = bytes;
+    }
+    if (SlabPages != NULL) {
+        *SlabPages = pool->SlabPages;
+    }
+    if (LargePages != NULL) {
+        *LargePages = pool->LargePages;
+    }
+    pool->Hw->ReleaseLock(pool->Hw->Context, LOCK_RANK_POOL, &pool->Lock);
+}
