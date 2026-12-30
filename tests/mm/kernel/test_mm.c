@@ -11,6 +11,8 @@
 #include "../../../ntoskrnl/mm/mm_internal.h"
 #include "../../../ntoskrnl/mm/mm_kernel.h"
 
+#include <kamos/ke.h>
+
 void KtDoRead(ULONG64 Address);
 void KtReadFault(void);
 void KtReadResume(void);
@@ -481,6 +483,56 @@ void KtScenarioPoolPagedDispatch(void)
     KtScenarioFellThrough("pool-paged-dispatch");
 }
 
+static void MutexPoolRank(void)
+{
+    /*
+     * RFC-0003: holding a rank-30 user-space KMUTEX (LOCK_RANK_ADDRESS_SPACE) at PASSIVE_LEVEL
+     * while forcing large-block NonPagedPool growth and release (2048 B > MM_POOL_SMALL_MAX =
+     * 984 B) exercises KernelSpace.Lock (rank 40), Pool (rank 60), and FrameDb (rank 70) with
+     * strictly ascending ranks and zero lock-rank violation.
+     */
+    const ULONG tag = 0x33304652u; /* 'RF03' */
+    KMUTEX      spaceLock;
+    UCHAR      *block;
+    LONG64      zero = 0;
+    NTSTATUS    st;
+
+    KTX_REQUIRE_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+    KeInitializeMutex(&spaceLock, LOCK_RANK_ADDRESS_SPACE);
+    KeAcquireMutex(&spaceLock);
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+
+    block = MmAllocatePool(NonPagedPool, 2048, tag);
+    KTX_CHECK(block != NULL);
+    if (block != NULL) {
+        ULONG64 va = (ULONG64)(uintptr_t)block;
+        WALK    w  = Walk(va);
+
+        KTX_CHECK(va >= MI_POOL_BASE && va <= MI_POOL_LAST);
+        KTX_CHECK(w.Present && w.Writable && w.NoExecute);
+        for (unsigned i = 0; i < 2048; i++) {
+            block[i] = (UCHAR)(0xC3u ^ (i & 0xFFu));
+        }
+        for (unsigned i = 0; i < 2048; i++) {
+            KTX_CHECK_EQ(block[i], (UCHAR)(0xC3u ^ (i & 0xFFu)));
+        }
+        MmFreePool(block, tag);
+        KTX_CHECK(!Walk(va).Present);
+    }
+
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+    KeReleaseMutex(&spaceLock);
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+
+    /* Confirm the mutex was cleanly released without touching private KMUTEX fields. */
+    st = KeWaitForSingleObject(&spaceLock, &zero);
+    KTX_CHECK_EQ(st, STATUS_SUCCESS);
+    if (NT_SUCCESS(st)) {
+        KeReleaseMutex(&spaceLock);
+    }
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+}
+
 const KTX_CASE KtMmCases[] = {
     {"mm", "frame_roundtrip", FrameRoundtrip},
     {"mm", "direct_map", DirectMapWalk},
@@ -491,5 +543,6 @@ const KTX_CASE KtMmCases[] = {
     {"mm", "kernel_stack", KernelStack},
     {"mm", "user_copy", UserCopy},
     {"mm", "pool_dispatch", PoolDispatch},
+    {"mm", "mutex_pool_rank", MutexPoolRank},
 };
 const size_t KtMmCaseCount = KAMOS_ARRAY_SIZE(KtMmCases);
