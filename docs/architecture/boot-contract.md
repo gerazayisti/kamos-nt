@@ -46,7 +46,12 @@ code), `RSP` 16-byte aligned plus the return address, `IF = 0`, `DF = 0`. Observ
 Memory below 4 GiB is reachable at its physical address (identity map) except the first 64 KiB and the
 kernel image's own pages, whose identity alias `ArchFinishBootMappings` removes first thing (a
 writable alias of `.text` would defeat W^X). `ArchInitCpuFeatures` sets `CR4.SMEP` and `CR4.SMAP`
-when CPUID leaf 7 reports them (QEMU `max`: `cr4 = 0x300020`; `qemu64`: `0x20`).
+when CPUID leaf 7 reports them (QEMU `max`: `cr4 = 0x300020`; `qemu64`: `0x20`). The identity map
+remains active only during early boot (`HalInitializeBootInformation`, `MmInitializeKernel` setup);
+once the direct map is ready, `MmInitializeKernel` maps physical `0xB8000` (4 KiB, RW, NX,
+supervisor-only) at `MI_DEVICE_BASE` (`0xFFFFC00000000000`), switches the bug-check VGA screen via
+`HalpSetVgaBase`, clears `PML4[0]` (`KiPml4[0]`), and reloads `CR3` to flush non-global TLB entries
+(W2-18, single-CPU scope; the 24 KiB `.pgtbl` `NOLOAD` tables are not reclaimed).
 
 ## Boot information
 
@@ -72,7 +77,8 @@ ASSERT FAILED: <expression> at <file>:<line>            DbgPrintAssertFailure
 KAMOS STOP 0x<8 hex> <NAME> P1=0x<hex> P2=0x<hex> P3=0x<hex> P4=0x<hex>
 ```
 
-`KeBugCheckEx` prints the `KAMOS STOP` line, paints the VGA text screen (white on blue) and writes
+`KeBugCheckEx` prints the `KAMOS STOP` line, paints the VGA text screen (white on blue, via
+`0xB8000` before `MmInitializeKernel` and via `MI_DEVICE_BASE` afterwards) and writes
 `HAL_EXIT_BUGCHECK` (0x12, QEMU exit 37) to port `0xF4`. A bug check inside a bug check halts at once.
 For a failed `ASSERT`: `P1` is the source line. Names: `ASSERTION_FAILED`, `UNHANDLED_EXCEPTION`,
 `DOUBLE_FAULT`, `IRQL_VIOLATION`, `POOL_CORRUPTION`, `BAD_BOOT_INFORMATION`. Lines end with CR LF on the wire.

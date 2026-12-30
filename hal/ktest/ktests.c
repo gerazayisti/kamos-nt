@@ -201,6 +201,7 @@ static const struct {
     {"pool-paged-dispatch", KtScenarioPoolPagedDispatch},
     {"lifecycle-10k", KtScenarioLifecycle10k},
     {"mutex-wrong-owner", KtScenarioMutexWrongOwner},
+    {"idmap-removed", KtScenarioIdmapRemoved},
 };
 
 _Noreturn void KtMain(void)

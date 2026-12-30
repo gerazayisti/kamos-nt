@@ -17,7 +17,10 @@ supplies `mov cr3`, `invlpg`, the direct map and the real locks. Every `Mi*` fun
 
 ### Wave 2 bootstrap limits
 
-`MmInitializeKernel` adopts the boot root; it does not replace the low identity mappings.
+`MmInitializeKernel` adopts the boot root, builds the direct map, remaps the VGA text buffer
+(physical `0xB8000`) at `MI_DEVICE_BASE` (`0xFFFFC00000000000`, RW, NX, supervisor-only), calls
+`HalpSetVgaBase`, then clears `PML4[0]` and reloads `CR3` to retire the low identity map (W2-18;
+single-CPU scope, with TLB shootdowns deferred to `M-SMP`).
 It reserves the image and the exact validated Multiboot2 extent. While building tables,
 the highest usable frame must be below 4 GiB (otherwise `MM_BOOT_TOO_MANY_FRAMES`).
 The direct map uses NX pages and keeps the image below `__data_start_phys` read-only.
@@ -28,8 +31,9 @@ not persistent thread ownership. `NonPagedPool` growth and large-block release n
 `DISPATCH_LEVEL` (W2-17: `KernelSpace.Lock` is a rank 30 spinlock, never held with rank 50 or 60;
 `PagedPool` remains `PASSIVE_LEVEL`). Host lock hooks (`mm_host.c`) check rank order only, not
 spinlock-vs-mutex IRQL rules (W2-17 C4). The provider reclaims virtual space only at the top of
-the allocation window. Before scheduling, replace the boot locks, and move remaining low-address
-users (including VGA and the boot tests) before removing the identity map.
+the allocation window. Before scheduling, replace the boot locks. Post-MM low-address users (the
+VGA bug-check screen and the boot page-table walker) moved to `MI_DEVICE_BASE` and
+`MI_DIRECT_MAP_BASE` before `PML4[0]` was retired (W2-18).
 
 ## 2. Physical memory
 

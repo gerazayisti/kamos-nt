@@ -254,6 +254,7 @@ USHORT         HalpPitReadCounter(void);
 /* ---- Console and formatted output (hal/console.c) ---------------------------------------- */
 
 int  kprintf(const char *Format, ...) __attribute__((format(printf, 1, 2)));
+void HalpSetVgaBase(volatile uint16_t *Base);
 void HalpVgaBugCheckScreen(const char *Title, const char *Line1, const char *Line2);
 
 /* ---- Boot information (hal/bootinfo.c, hal/bootinfo_init.c) ------------------------------ */
