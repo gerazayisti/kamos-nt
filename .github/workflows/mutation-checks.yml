@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 The Kamos-NT Authors
 #
-# Manual mutation checks for MM (host GCC ASan/UBSan) and W2-19 KE C7 (pinned cross compiler
-# + QEMU). Owner: A10. Dispatched manually because each KE mutation rebuilds the ISO and boots
-# QEMU. Every action is pinned to the exact same full commit SHA and tag comment as ci.yml
-# (P0-09b); tools/ci/check-pins.sh enforces it.
+# Manual mutation checks for MM (host GCC ASan/UBSan), W2-19 KE C7, and W2-18 HAL C8 (pinned
+# cross compiler + QEMU). Owner: A10. Dispatched manually because each QEMU mutation rebuilds
+# the ISO and boots QEMU. Every action is pinned to the exact same full commit SHA and tag
+# comment as ci.yml (P0-09b); tools/ci/check-pins.sh enforces it.
 name: Mutation checks
 
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Build profile for KE QEMU mutation checks (debug exercises KAMOS_DEBUG lock tracking)
+        description: Build profile for KE/HAL QEMU mutation checks (debug exercises KAMOS_DEBUG lock tracking)
         type: choice
         required: false
         default: debug
@@ -19,7 +19,7 @@ on:
           - debug
           - release
       cpu:
-        description: QEMU CPU model for KE QEMU mutation checks
+        description: QEMU CPU model for KE/HAL QEMU mutation checks
         type: choice
         required: false
         default: qemu64
@@ -81,4 +81,34 @@ jobs:
         with:
           name: ke-mutation-log-${{ inputs.cpu || 'qemu64' }}-${{ inputs.profile || 'debug' }}
           path: ${{ runner.temp }}/mutation-logs/ke-mutation-check-*.log
+          if-no-files-found: warn
+
+  hal-w2-18-mutations:
+    name: HAL W2-18 C8 mutation checks (${{ inputs.cpu || 'qemu64' }}, ${{ inputs.profile || 'debug' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/opt/cross
+          key: cross-toolchain-${{ runner.os }}-${{ hashFiles('toolchain/versions.txt', 'toolchain/build-cross.sh') }}
+          fail-on-cache-miss: true
+      - run: toolchain/install-deps.sh
+      - name: Run HAL W2-18 C8 mutation checks
+        env:
+          MUTATION_PROFILE: ${{ inputs.profile }}
+          MUTATION_CPU: ${{ inputs.cpu }}
+        run: |
+          export PATH="$HOME/opt/cross/bin:$PATH"
+          profile="${MUTATION_PROFILE:-debug}"
+          cpu="${MUTATION_CPU:-qemu64}"
+          mkdir -p "$RUNNER_TEMP/mutation-logs"
+          tests/hal/mutation-check-w2-18.sh "$profile" "$cpu" 2>&1 | tee "$RUNNER_TEMP/mutation-logs/hal-w2-18-mutation-check-${profile}-${cpu}.log"
+      - name: Keep HAL W2-18 mutation log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hal-w2-18-mutation-log-${{ inputs.cpu || 'qemu64' }}-${{ inputs.profile || 'debug' }}
+          path: ${{ runner.temp }}/mutation-logs/hal-w2-18-mutation-check-*.log
           if-no-files-found: warn
