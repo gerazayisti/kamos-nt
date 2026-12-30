@@ -1,48 +1,69 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 The Kamos-NT Authors */
 /*
- * Uniprocessor locks for Wave 2. Owner: A05.
+ * Uniprocessor locks with per-thread debug rank tracking (W2-19 C4). Owner: A05.
  *
- * There is no scheduler yet, so a mutex cannot wait: a second acquire of a held mutex stops
- * the kernel. Spinlocks raise to DISPATCH_LEVEL and use a ticket so that a later SMP port
- * keeps the same acquire order. IRQL raise and lower stay in hal/ until the A05 hand-over.
+ * Replaces the Wave 2 boot-only static Held[16]/Depth arrays with per-KTHREAD state so
+ * preemption never corrupts lock-order checks across threads. Thread 0 starts with Depth 0.
+ * Spinlocks raise to DISPATCH_LEVEL; interrupt spinlocks raise to DEVICE_LEVEL.
+ * Blocking mutex acquire/release live in ke_wait.c.
  */
 
-#include <kamos/bugcheck.h>
-#include <kamos/ke.h>
+#include "ke_internal.h"
 
-/* Single CPU, no thread switches yet. This state must become per-thread before scheduling. */
 #if KAMOS_DEBUG
-static struct {
-    ULONG     Rank;
-    ULONG_PTR Address;
-    BOOLEAN   Spin;
-} Held[16];
-static unsigned Depth;
-
-static void CheckAcquire(const void *Lock, ULONG Rank, BOOLEAN Spin)
+void KiInitThreadLockState(KTHREAD *Thread)
 {
-    ASSERT(Depth < KAMOS_ARRAY_SIZE(Held));
-    if (Depth != 0) {
-        unsigned last = Depth - 1;
-        ASSERT(Held[last].Rank < Rank || (Held[last].Rank == Rank && Held[last].Spin == Spin &&
-                                          Held[last].Address < (ULONG_PTR)Lock));
+    if (Thread != NULL) {
+        Thread->Depth = 0u;
     }
-    Held[Depth].Rank    = Rank;
-    Held[Depth].Address = (ULONG_PTR)Lock;
-    Held[Depth].Spin    = Spin;
-    Depth++;
 }
 
-static void CheckRelease(const void *Lock)
+void KiCheckLockAcquire(const void *Lock, ULONG Rank, BOOLEAN Spin)
 {
-    ASSERT(Depth != 0 && Held[Depth - 1].Address == (ULONG_PTR)Lock);
-    Depth--;
+    KTHREAD *self = KeGetCurrentThread();
+
+    if (self == NULL) {
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)Lock, Rank, 0, 0);
+        return;
+    }
+    ASSERT(self->Depth < KAMOS_ARRAY_SIZE(self->Held));
+    if (self->Depth != 0u) {
+        ULONG last = self->Depth - 1u;
+        ASSERT(self->Held[last].Rank < Rank ||
+               (self->Held[last].Rank == Rank && self->Held[last].Spin == Spin &&
+                self->Held[last].Address < (ULONG_PTR)Lock));
+    }
+    self->Held[self->Depth].Rank    = Rank;
+    self->Held[self->Depth].Address = (ULONG_PTR)Lock;
+    self->Held[self->Depth].Spin    = Spin;
+    self->Depth++;
 }
-#else
-#define CheckAcquire(Lock, Rank, Spin) ((void)0)
-#define CheckRelease(Lock)             ((void)0)
+
+void KiCheckLockRelease(const void *Lock)
+{
+    KTHREAD *self = KeGetCurrentThread();
+
+    if (self == NULL) {
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)Lock, 0, 0, 0);
+        return;
+    }
+    ASSERT(self->Depth != 0u && self->Held[self->Depth - 1u].Address == (ULONG_PTR)Lock);
+    self->Depth--;
+}
+
+ULONG KiCurrentLockDepth(void)
+{
+    KTHREAD *self = KeGetCurrentThread();
+
+    return self != NULL ? self->Depth : 0u;
+}
 #endif
+
+ULONG KeTestGetCurrentLockDepth(void)
+{
+    return KiCurrentLockDepth();
+}
 
 void KeInitializeSpinLock(KSPIN_LOCK *Lock, ULONG Rank)
 {
@@ -64,7 +85,7 @@ void KeAcquireSpinLock(KSPIN_LOCK *Lock, KIRQL *OldIrql)
     ASSERT(OldIrql != NULL);
     ASSERT(KeGetCurrentIrql() <= DISPATCH_LEVEL);
     KeRaiseIrql(DISPATCH_LEVEL, OldIrql);
-    CheckAcquire(Lock, Lock->Rank, true);
+    KiCheckLockAcquire(Lock, Lock->Rank, true);
     ticket = __atomic_fetch_add(&Lock->Next, 1u, __ATOMIC_RELAXED);
     while (__atomic_load_n(&Lock->Owner, __ATOMIC_ACQUIRE) != ticket) {
         __asm__ volatile("pause");
@@ -75,44 +96,31 @@ void KeReleaseSpinLock(KSPIN_LOCK *Lock, KIRQL OldIrql)
 {
     ASSERT(Lock != NULL);
     ASSERT(KeGetCurrentIrql() == DISPATCH_LEVEL);
-    CheckRelease(Lock);
+    KiCheckLockRelease(Lock);
     __atomic_fetch_add(&Lock->Owner, 1u, __ATOMIC_RELEASE);
     KeLowerIrql(OldIrql);
 }
 
-void KeInitializeMutex(KMUTEX *Mutex, ULONG Rank)
+void KeAcquireInterruptSpinLock(KSPIN_LOCK *Lock, KIRQL *OldIrql)
 {
-    if (Mutex == NULL) {
-        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, 0, 0, 0);
-        return;
+    ULONG ticket;
+
+    ASSERT(Lock != NULL);
+    ASSERT(OldIrql != NULL);
+    ASSERT(KeGetCurrentIrql() <= DEVICE_LEVEL);
+    KeRaiseIrql(DEVICE_LEVEL, OldIrql);
+    KiCheckLockAcquire(Lock, Lock->Rank, true);
+    ticket = __atomic_fetch_add(&Lock->Next, 1u, __ATOMIC_RELAXED);
+    while (__atomic_load_n(&Lock->Owner, __ATOMIC_ACQUIRE) != ticket) {
+        __asm__ volatile("pause");
     }
-    Mutex->Header.Type           = DispatcherMutex;
-    Mutex->Header.Signaled       = 1;
-    Mutex->Header.Reserved       = 0;
-    Mutex->Header.WaitList.Flink = &Mutex->Header.WaitList;
-    Mutex->Header.WaitList.Blink = &Mutex->Header.WaitList;
-    Mutex->Owner                 = NULL;
-    Mutex->Rank                  = Rank;
 }
 
-void KeAcquireMutex(KMUTEX *Mutex)
+void KeReleaseInterruptSpinLock(KSPIN_LOCK *Lock, KIRQL OldIrql)
 {
-    ASSERT(Mutex != NULL);
-    ASSERT(KeGetCurrentIrql() == PASSIVE_LEVEL);
-    if (Mutex->Owner != NULL) {
-        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)Mutex, Mutex->Rank, 0, 0);
-    }
-    CheckAcquire(Mutex, Mutex->Rank, false);
-    Mutex->Owner           = (KTHREAD *)(ULONG_PTR)1; /* UP sentinel until threads exist. */
-    Mutex->Header.Signaled = 0;
-}
-
-void KeReleaseMutex(KMUTEX *Mutex)
-{
-    ASSERT(Mutex != NULL);
-    ASSERT(KeGetCurrentIrql() == PASSIVE_LEVEL);
-    ASSERT(Mutex->Owner != NULL);
-    CheckRelease(Mutex);
-    Mutex->Owner           = NULL;
-    Mutex->Header.Signaled = 1;
+    ASSERT(Lock != NULL);
+    ASSERT(KeGetCurrentIrql() == DEVICE_LEVEL);
+    KiCheckLockRelease(Lock);
+    __atomic_fetch_add(&Lock->Owner, 1u, __ATOMIC_RELEASE);
+    KeLowerIrql(OldIrql);
 }

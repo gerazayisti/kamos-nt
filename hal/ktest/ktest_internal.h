@@ -74,6 +74,11 @@ extern const size_t   KtIrqlCaseCount;
 extern const KTX_CASE KtMmCases[];
 extern const size_t   KtMmCaseCount;
 
+extern const KTX_CASE KtKeCases[];
+extern const size_t   KtKeCaseCount;
+
+unsigned KtRunSingleTable(const KTX_TABLE *Table);
+
 /* Scenarios that end in a bug check; each runs in its own boot. */
 void KtScenarioFellThrough(const char *Name);
 void KtScenarioPfNoFixup(void);
@@ -86,5 +91,7 @@ void KtScenarioLowerUp(void);
 void KtScenarioLowerInSection(void);
 void KtScenarioStackGuard(void);
 void KtScenarioPoolPagedDispatch(void);
+void KtScenarioLifecycle10k(void);
+void KtScenarioMutexWrongOwner(void);
 
 #endif /* KAMOS_KTEST_INTERNAL_H */

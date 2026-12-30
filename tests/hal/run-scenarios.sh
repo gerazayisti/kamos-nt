@@ -38,6 +38,7 @@ for s in "$@"; do
     extra=()
     [ "$s" != all ] && extra=(--extra=-fw_cfg "--extra=name=opt/kamos/test,string=$s")
     timeout_s=${KT_TIMEOUT:-40}
+    [ "$s" = lifecycle-10k ] && timeout_s=${KT_TIMEOUT:-120}
     echo "=== scenario $s ($profile, $cpu), manifest $man"
     python3 tests/framework/ktest-run.py qemu --iso "$iso" --cpu "$cpu" --timeout "$timeout_s" \
         --manifest "$man" --log "$log" "${extra[@]}" > "$log.out" 2>&1
