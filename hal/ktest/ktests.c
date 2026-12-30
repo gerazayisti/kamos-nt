@@ -182,11 +182,17 @@ static const struct {
     const char *Name;
     void (*Run)(void);
 } Scenarios[] = {
-    {"assert", ScenarioAssert},           {"lock-rank", ScenarioRankInversion},
-    {"pf-nofixup", KtScenarioPfNoFixup},  {"pf-offbyone", KtScenarioPfOffByOne},
-    {"pf-device", KtScenarioPfDevice},    {"fixup-nonpf", KtScenarioFixupNonPf},
-    {"df", KtScenarioDoubleFault},        {"irql-raise-down", KtScenarioRaiseDown},
-    {"irql-lower-up", KtScenarioLowerUp}, {"irql-lower-section", KtScenarioLowerInSection},
+    {"assert", ScenarioAssert},
+    {"lock-rank", ScenarioRankInversion},
+    {"pf-nofixup", KtScenarioPfNoFixup},
+    {"pf-offbyone", KtScenarioPfOffByOne},
+    {"pf-device", KtScenarioPfDevice},
+    {"fixup-nonpf", KtScenarioFixupNonPf},
+    {"df", KtScenarioDoubleFault},
+    {"irql-raise-down", KtScenarioRaiseDown},
+    {"irql-lower-up", KtScenarioLowerUp},
+    {"irql-lower-section", KtScenarioLowerInSection},
+    {"pool-paged-dispatch", KtScenarioPoolPagedDispatch},
 };
 
 _Noreturn void KtMain(void)

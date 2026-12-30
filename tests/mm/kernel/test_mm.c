@@ -335,6 +335,86 @@ static void UserCopy(void)
     KtNoteU64("smap", smap ? 1 : 0);
 }
 
+static void PoolDispatch(void)
+{
+    /* C3: prime class 0 (64 B) at PASSIVE_LEVEL first.
+     * C7: 2048 B > MM_POOL_SMALL_MAX (984 B) always calls Provider.GetPages directly;
+     *     900 B targets class 4 (1024 B slab), unused by earlier tests, forcing slab growth. */
+    const ULONG tag  = 0x37313257u; /* 'W217' */
+    void       *seed = MmAllocatePool(NonPagedPool, 16, tag);
+    KIRQL       oldIrql;
+    UCHAR      *small;
+    UCHAR      *slabGrow;
+    UCHAR      *large;
+    ULONG64     largeVa;
+    WALK        w;
+
+    KTX_REQUIRE(seed != NULL);
+    MmFreePool(seed, tag);
+
+    KeRaiseIrql(DISPATCH_LEVEL, &oldIrql);
+    KTX_CHECK_EQ(KeGetCurrentIrql(), DISPATCH_LEVEL);
+
+    /* 1. Primed small-class allocation at DISPATCH_LEVEL. */
+    small = MmAllocatePool(NonPagedPool, 16, tag);
+    KTX_CHECK(small != NULL);
+    if (small != NULL) {
+        small[0]  = 0x5Au;
+        small[15] = 0xA5u;
+        KTX_CHECK_EQ(small[0], 0x5Au);
+        KTX_CHECK_EQ(small[15], 0xA5u);
+        MmFreePool(small, tag);
+    }
+
+    /* 2. Small-class slab growth at DISPATCH_LEVEL (class 4, 900 B payload). */
+    slabGrow = MmAllocatePool(NonPagedPool, 900, tag);
+    KTX_CHECK(slabGrow != NULL);
+    if (slabGrow != NULL) {
+        ULONG64 slabVa = (ULONG64)(uintptr_t)slabGrow;
+        w              = Walk(slabVa);
+        KTX_CHECK(slabVa >= MI_POOL_BASE && slabVa <= MI_POOL_LAST);
+        KTX_CHECK(w.Present && w.Writable && w.NoExecute);
+        slabGrow[0]   = 0x33u;
+        slabGrow[899] = 0xCCu;
+        KTX_CHECK_EQ(slabGrow[0], 0x33u);
+        KTX_CHECK_EQ(slabGrow[899], 0xCCu);
+        MmFreePool(slabGrow, tag);
+    }
+
+    /* 3. Large allocation (2048 B > 984 B) forces provider growth and unmap at DISPATCH_LEVEL. */
+    large = MmAllocatePool(NonPagedPool, 2048, tag);
+    KTX_CHECK(large != NULL);
+    if (large != NULL) {
+        largeVa = (ULONG64)(uintptr_t)large;
+        w       = Walk(largeVa);
+        KTX_CHECK(largeVa >= MI_POOL_BASE && largeVa <= MI_POOL_LAST);
+        KTX_CHECK(w.Present && w.Writable && w.NoExecute);
+        for (unsigned i = 0; i < 2048; i++) {
+            large[i] = (UCHAR)(0x71u ^ (i & 0xFFu));
+        }
+        for (unsigned i = 0; i < 2048; i++) {
+            KTX_CHECK_EQ(large[i], (UCHAR)(0x71u ^ (i & 0xFFu)));
+        }
+        MmFreePool(large, tag);
+        KTX_CHECK(!Walk(largeVa).Present);
+    }
+
+    KTX_CHECK_EQ(KeGetCurrentIrql(), DISPATCH_LEVEL);
+    KeLowerIrql(oldIrql);
+    KTX_CHECK_EQ(KeGetCurrentIrql(), PASSIVE_LEVEL);
+}
+
+void KtScenarioPoolPagedDispatch(void)
+{
+    KIRQL oldIrql;
+
+    KeRaiseIrql(DISPATCH_LEVEL, &oldIrql);
+    kprintf("scenario pool-paged-dispatch: PagedPool at DISPATCH_LEVEL\n");
+    (void)MmAllocatePool(PagedPool, 64, 0x50444750u /* 'PGDP' */);
+    KeLowerIrql(oldIrql);
+    KtScenarioFellThrough("pool-paged-dispatch");
+}
+
 const KTX_CASE KtMmCases[] = {
     {"mm", "frame_roundtrip", FrameRoundtrip},
     {"mm", "direct_map", DirectMapWalk},
@@ -343,5 +423,6 @@ const KTX_CASE KtMmCases[] = {
     {"mm", "live_mapping", LiveMapping},
     {"mm", "live_faults", LiveFaults},
     {"mm", "user_copy", UserCopy},
+    {"mm", "pool_dispatch", PoolDispatch},
 };
 const size_t KtMmCaseCount = KAMOS_ARRAY_SIZE(KtMmCases);

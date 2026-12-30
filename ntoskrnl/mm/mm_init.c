@@ -60,8 +60,9 @@ static NTSTATUS KernelPoolGetPages(void *Context, SIZE_T Count, void **Virtual)
     if (Count == 0 || Virtual == NULL) {
         return STATUS_INVALID_PARAMETER;
     }
-    /* Growing the bootstrap pool takes the address-space mutex. */
-    if (KeGetCurrentIrql() != PASSIVE_LEVEL ||
+    /* KernelSpace.Lock is a spinlock (W2-17 C2), so pool growth is safe up to DISPATCH_LEVEL.
+     * Single-CPU pre-scheduler note: PoolNext updates rely on non-preemption at DISPATCH_LEVEL. */
+    if (KeGetCurrentIrql() > DISPATCH_LEVEL ||
         Count > ((MI_POOL_LAST + 1u - PoolNext) >> PAGE_SHIFT)) {
         return STATUS_NO_MEMORY;
     }
@@ -134,6 +135,7 @@ void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize)
     if (!NT_SUCCESS(st)) {
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)st, root, 0, 0);
     }
+    MmKernelSetSpaceLock(&KernelMm.KernelSpace.Lock);
     KernelMm.Current = &KernelMm.KernelSpace;
     hw->SetCurrentRoot(hw->Context, KernelMm.KernelSpace.Root);
 
