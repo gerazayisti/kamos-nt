@@ -192,6 +192,7 @@ static const struct {
     {"irql-raise-down", KtScenarioRaiseDown},
     {"irql-lower-up", KtScenarioLowerUp},
     {"irql-lower-section", KtScenarioLowerInSection},
+    {"stack-guard", KtScenarioStackGuard},
     {"pool-paged-dispatch", KtScenarioPoolPagedDispatch},
 };
 

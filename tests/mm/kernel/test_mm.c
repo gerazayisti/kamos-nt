@@ -9,6 +9,7 @@
 
 #include "../../../hal/ktest/ktest_internal.h"
 #include "../../../ntoskrnl/mm/mm_internal.h"
+#include "../../../ntoskrnl/mm/mm_kernel.h"
 
 void KtDoRead(ULONG64 Address);
 void KtReadFault(void);
@@ -242,6 +243,71 @@ static void LiveFaults(void)
     KtNoteHex("va", LIVE_FAULT_VA);
 }
 
+static void KernelStack(void)
+{
+    const SIZE_T reqSize   = 12289u; /* rounds up to 4 pages (16 KiB), W2-15 C5 */
+    const SIZE_T pageCount = 4u;
+    ULONG64      free0 = 0, active0 = 0, pt0 = 0;
+    ULONG64      free1 = 0, active1 = 0, pt1 = 0;
+    void        *top;
+    ULONG_PTR    topVa, bottomVa, guardVa;
+
+    MiQueryGlobalFrameCounts(&free0, &active0, &pt0);
+    KTX_CHECK(MmCreateKernelStack(0) == NULL);
+
+    top = MmCreateKernelStack(reqSize);
+    KTX_REQUIRE(top != NULL);
+    topVa    = (ULONG_PTR)top;
+    bottomVa = topVa - (pageCount << PAGE_SHIFT);
+    guardVa  = bottomVa - PAGE_SIZE;
+
+    KTX_CHECK_EQ(topVa & 0xFu, 0);
+    KTX_CHECK_EQ(topVa & (PAGE_SIZE - 1u), 0);
+    KTX_CHECK(topVa >= MI_STACK_BASE && topVa <= MI_STACK_LAST);
+    KTX_CHECK(guardVa >= MI_STACK_BASE && guardVa <= MI_STACK_LAST);
+    KTX_CHECK(MmIsKernelStackGuard(guardVa));
+    KTX_CHECK(!Walk(guardVa).Present);
+    KTX_CHECK(!Walk(topVa).Present);
+
+    for (SIZE_T i = 0; i < pageCount; i++) {
+        WALK w = Walk(bottomVa + (i << PAGE_SHIFT));
+        KTX_CHECK(w.Present && w.Writable && w.NoExecute);
+    }
+    *(volatile ULONG *)(uintptr_t)bottomVa     = 0x53544B31u;
+    *(volatile ULONG *)(uintptr_t)(topVa - 4u) = 0x53544B32u;
+    KTX_CHECK_EQ(*(volatile ULONG *)(uintptr_t)bottomVa, 0x53544B31u);
+    KTX_CHECK_EQ(*(volatile ULONG *)(uintptr_t)(topVa - 4u), 0x53544B32u);
+
+    MmDeleteKernelStack(top, reqSize);
+    KTX_CHECK(!MmIsKernelStackGuard(guardVa));
+    KTX_CHECK(!Walk(guardVa).Present);
+    for (SIZE_T i = 0; i < pageCount; i++) {
+        KTX_CHECK(!Walk(bottomVa + (i << PAGE_SHIFT)).Present);
+    }
+
+    MiQueryGlobalFrameCounts(&free1, &active1, &pt1);
+    KTX_CHECK_EQ(free1, free0);
+    KTX_CHECK_EQ(active1, active0);
+    KTX_CHECK_EQ(pt1, pt0);
+    KtNoteHex("top", topVa);
+}
+
+void KtScenarioStackGuard(void)
+{
+    const SIZE_T size = 16384u;
+    void        *top  = MmCreateKernelStack(size);
+    ULONG_PTR    guardVa;
+
+    if (top == NULL) {
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, 0, 0, 0, 0);
+        return;
+    }
+    guardVa = (ULONG_PTR)top - size - PAGE_SIZE;
+    kprintf("scenario stack-guard: writing to guard 0x%016lx\n", (unsigned long)guardVa);
+    *(volatile ULONG *)(uintptr_t)guardVa = 0x5741434Bu;
+    KtScenarioFellThrough("stack-guard");
+}
+
 extern char MiUserCopySmapLoad[];
 extern char MiUserCopySmapStore[];
 extern char MiUserCopyNoSmapLoad[];
@@ -422,6 +488,7 @@ const KTX_CASE KtMmCases[] = {
     {"mm", "translate_image", TranslateImage},
     {"mm", "live_mapping", LiveMapping},
     {"mm", "live_faults", LiveFaults},
+    {"mm", "kernel_stack", KernelStack},
     {"mm", "user_copy", UserCopy},
     {"mm", "pool_dispatch", PoolDispatch},
 };

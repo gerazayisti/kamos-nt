@@ -9,6 +9,7 @@
 
 #include <kamos/types.h>
 
-void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize);
+void    MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize);
+BOOLEAN MmIsKernelStackGuard(ULONG64 Address);
 
 #endif /* KAMOS_NTOSKRNL_MM_KERNEL_H */
