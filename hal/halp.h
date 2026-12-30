@@ -11,6 +11,7 @@
 #include <kamos/bugcheck.h>
 #include <kamos/hal.h>
 #include <kamos/irql.h>
+#include <kamos/status.h>
 #include <kamos/types.h>
 
 #include "../ntoskrnl/rtl/rtl.h"
@@ -23,6 +24,11 @@ static inline ULONG64 ArchReadCr0(void)
     ULONG64 v;
     __asm__ volatile("mov %%cr0, %0" : "=r"(v));
     return v;
+}
+
+static inline void ArchWriteCr0(ULONG64 v)
+{
+    __asm__ volatile("mov %0, %%cr0" : : "r"(v) : "memory");
 }
 
 static inline ULONG64 ArchReadCr2(void)
@@ -104,16 +110,27 @@ static inline void ArchInvlpg(const void *Address)
     __asm__ volatile("invlpg (%0)" : : "r"(Address) : "memory");
 }
 
-#define MSR_EFER 0xC0000080u
-#define EFER_LME (1ull << 8)
-#define EFER_LMA (1ull << 10)
-#define EFER_NXE (1ull << 11)
-#define CR0_PE   (1ull << 0)
-#define CR0_WP   (1ull << 16)
-#define CR0_PG   (1ull << 31)
-#define CR4_PAE  (1ull << 5)
-#define CR4_SMEP (1ull << 20)
-#define CR4_SMAP (1ull << 21)
+#define MSR_EFER           0xC0000080u
+#define MSR_STAR           0xC0000081u
+#define MSR_LSTAR          0xC0000082u
+#define MSR_CSTAR          0xC0000083u
+#define MSR_FMASK          0xC0000084u
+#define MSR_GS_BASE        0xC0000101u
+#define MSR_KERNEL_GS_BASE 0xC0000102u
+#define EFER_SCE           (1ull << 0)
+#define EFER_LME           (1ull << 8)
+#define EFER_LMA           (1ull << 10)
+#define EFER_NXE           (1ull << 11)
+#define CR0_PE             (1ull << 0)
+#define CR0_MP             (1ull << 1)
+#define CR0_EM             (1ull << 2)
+#define CR0_TS             (1ull << 3)
+#define CR0_WP             (1ull << 16)
+#define CR0_PG             (1ull << 31)
+#define CR4_PAE            (1ull << 5)
+#define CR4_OSFXSR         (1ull << 9)
+#define CR4_SMEP           (1ull << 20)
+#define CR4_SMAP           (1ull << 21)
 
 /* Enables SMEP and SMAP when CPUID reports them. Returns the CR4 bits it set. */
 ULONG64 ArchInitCpuFeatures(void);
@@ -144,11 +161,33 @@ typedef struct _KTRAP_FRAME {
     ULONG64 Rip, Cs, Rflags, Rsp, Ss;
 } KTRAP_FRAME;
 KAMOS_STATIC_ASSERT(sizeof(KTRAP_FRAME) == 22 * 8, "KTRAP_FRAME must match stubs.asm");
+KAMOS_STATIC_ASSERT(offsetof(KTRAP_FRAME, Cs) == 144, "KTRAP_FRAME.Cs must match stubs.asm");
 
-#define KI_SELECTOR_KCODE  0x08u
-#define KI_SELECTOR_KDATA  0x10u
-#define KI_SELECTOR_TSS    0x30u
-#define KI_VECTOR_IRQ_BASE 0x20u
+#define KI_SELECTOR_KCODE   0x08u
+#define KI_SELECTOR_KDATA   0x10u
+#define KI_SELECTOR_UCODE32 0x18u
+#define KI_SELECTOR_UDATA   0x20u
+#define KI_SELECTOR_UCODE64 0x28u
+#define KI_SELECTOR_TSS     0x30u
+#define KI_RPL_USER         3u
+#define KI_VECTOR_IRQ_BASE  0x20u
+
+/*
+ * Per-CPU syscall entry data pointed to by IA32_KERNEL_GS_BASE (UP in v0.1).
+ * Offsets are part of the syscall entry assembly contract (W3-A07 C4/C5).
+ */
+typedef struct _KCPU_SYSCALL_DATA {
+    ULONG64 KernelSyscallRsp; /* +0: top of current thread's kernel stack */
+    ULONG64 UserRspScratch;   /* +8: scratch slot for user RSP on syscall entry */
+    void   *CurrentKThread;   /* +16: current KTHREAD * */
+} KCPU_SYSCALL_DATA;
+KAMOS_STATIC_ASSERT(offsetof(KCPU_SYSCALL_DATA, KernelSyscallRsp) == 0,
+                    "KCPU_SYSCALL_DATA.KernelSyscallRsp offset");
+KAMOS_STATIC_ASSERT(offsetof(KCPU_SYSCALL_DATA, UserRspScratch) == 8,
+                    "KCPU_SYSCALL_DATA.UserRspScratch offset");
+KAMOS_STATIC_ASSERT(offsetof(KCPU_SYSCALL_DATA, CurrentKThread) == 16,
+                    "KCPU_SYSCALL_DATA.CurrentKThread offset");
+extern KCPU_SYSCALL_DATA KiCpuSyscallData;
 
 #define KI_IST_STACK_SIZE 8192u
 
@@ -158,6 +197,7 @@ extern UCHAR         KiMachineCheckStack[KI_IST_STACK_SIZE]; /* IST3 */
 extern const ULONG64 KiIsrTable[256];
 
 void ArchInitGdt(void);
+void ArchSetTssRsp0(ULONG64 Rsp0);
 void ArchInitIdt(void);
 
 BOOLEAN     KiVectorHasErrorCode(ULONG Vector);
@@ -167,6 +207,15 @@ const char *KiExceptionName(ULONG Vector, char *Scratch, SIZE_T ScratchSize);
 void KiTrapDispatch(KTRAP_FRAME *Frame);
 void KiExceptionDispatch(KTRAP_FRAME *Frame, KIRQL InterruptedIrql);
 void HalpIrqDispatch(KTRAP_FRAME *Frame, KIRQL InterruptedIrql);
+
+/*
+ * Ring-3 synchronous fault hooks (ADR-0013 amendment, W3-A07 C7).
+ * Mark runs inside KiExceptionDispatch (DEVICE_LEVEL, IF=0) and must not block or terminate.
+ * Finish runs inside KiTrapDispatch after restoring PASSIVE_LEVEL with IF=1.
+ */
+typedef void (*KI_USER_FAULT_MARK_FN)(ULONG Vector, NTSTATUS Status);
+typedef void (*KI_USER_FAULT_FINISH_FN)(void);
+void KiRegisterUserFaultHooks(KI_USER_FAULT_MARK_FN Mark, KI_USER_FAULT_FINISH_FN Finish);
 
 /* What the last exception looked like, for the tests (the same facts as the EXC line). */
 typedef struct _KI_EXCEPTION_RECORD {

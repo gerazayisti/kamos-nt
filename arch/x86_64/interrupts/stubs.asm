@@ -51,9 +51,22 @@ isr_common:
     push r13
     push r14
     push r15
+    ; Conditionally switch GS.base on ring-3 entry/exit ((CS & 3) == 3).
+    ; KTRAP_FRAME.Cs sits at [rsp + 144]: 15 GPRs (120) + Vector (8) + ErrorCode (8) + Rip (8).
+    ; IST vectors (#NMI 2, #DF 8, #MC 18) are safe even if they preempt the 2-instruction
+    ; syscall/sysretq window: none of the UP kernel C handlers read gs:, and (CS & 3) == 0
+    ; skips swapgs on both entry and exit.
+    test qword [rsp + 144], 3
+    jz .no_swapgs_in
+    swapgs
+.no_swapgs_in:
     cld
     mov rdi, rsp                        ; KTRAP_FRAME *
     call KiTrapDispatch
+    test qword [rsp + 144], 3
+    jz .no_swapgs_out
+    swapgs
+.no_swapgs_out:
     pop r15
     pop r14
     pop r13
