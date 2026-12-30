@@ -93,5 +93,6 @@ void KtScenarioStackGuard(void);
 void KtScenarioPoolPagedDispatch(void);
 void KtScenarioLifecycle10k(void);
 void KtScenarioMutexWrongOwner(void);
+void KtScenarioIdmapRemoved(void);
 
 #endif /* KAMOS_KTEST_INTERNAL_H */

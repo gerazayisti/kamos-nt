@@ -17,7 +17,7 @@ require map rodata_r_nx
 require map data_rw_nx
 require map null_guard_absent
 require map image_alias_removed
-require map identity_nx
+require map identity_removed
 
 # O5, O6: decoded exceptions. Expected rip, vector and error code are checked in the test against
 # the linker symbols and the SDM; the line shapes are checked here against the published format.

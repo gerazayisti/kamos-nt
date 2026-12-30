@@ -1,0 +1,7 @@
+# W2-18: after MmInitializeKernel clears PML4[0], reading the retired identity-mapped VGA address
+# (0xB8000) raises a non-present kernel #PF and stops with UNHANDLED_EXCEPTION (exit 37).
+exit 37
+line ^EXC v=14 err=0x0 rip=0x[0-9a-f]{16} cs=0x8 rflags=0x[0-9a-f]+ rsp=0x[0-9a-f]{16} cr2=0x00000000000b8000 irql=0 name=PF action=stop$
+line ^EXC-PF cr2=0x00000000000b8000 present=0 write=0 user=0 rsvd=0 fetch=0$
+line ^KAMOS STOP 0x00000002 UNHANDLED_EXCEPTION P1=0xe P2=0x[0-9a-f]+ P3=0x0 P4=0xb8000$
+forbid action=resume

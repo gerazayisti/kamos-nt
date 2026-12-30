@@ -4,14 +4,18 @@
  * Bring-up of the memory manager on the booting kernel. Owner: A04.
  *
  * Order: hardware seam, boot allocator from the real map, frame database, adopt the boot
- * CR3, direct map, then the pool. PhysicalToPointer uses the identity map until the direct
- * map is marked ready.
+ * CR3, direct map, pool, remap VGA at MI_DEVICE_BASE, then retire PML4[0] (low identity map).
+ * PhysicalToPointer uses the identity map only until DirectMapReady is set; afterwards it
+ * always resolves to MI_DIRECT_MAP_BASE + physical.
  */
 
 #include "../../arch/x86_64/mm/mm_hw_kernel.h"
+#include "../../arch/x86_64/mm/pte.h"
 #include "../../hal/halp.h"
 #include "mm_internal.h"
 #include "mm_kernel.h"
+
+#define MI_VGA_PHYSICAL UINT64_C(0xB8000)
 
 extern char __kernel_phys_start[];
 extern char __kernel_phys_end[];
@@ -153,6 +157,31 @@ void MmInitializeKernel(ULONG MbiPhysical, ULONG MbiSize)
     provider.PutPages = KernelPoolPutPages;
     MiPoolInit(&KernelMm.Pool, hw, &provider, KAMOS_DEBUG ? true : false);
     MiSetGlobalContext(&KernelMm);
+
+    KAMOS_STATIC_ASSERT((MI_DEVICE_BASE & (PAGE_SIZE - 1u)) == 0,
+                        "MI_DEVICE_BASE must be page-aligned");
+    KAMOS_STATIC_ASSERT(MI_VA_INDEX(MI_DEVICE_BASE, 4) == 384u,
+                        "MI_DEVICE_BASE must reside in PML4[384]");
+
+    /* Retire the boot identity map (W2-18): remap legacy VGA text memory into the ADR-0005
+     * device window and switch HalpVgaBugCheckScreen strictly before clearing PML4[0].
+     * DirectMapReady is true, so hw->PhysicalToPointer always returns MI_DIRECT_MAP_BASE +
+     * physical; .pgtbl (holding KiPml4) lies after __data_start_phys outside readOnly. */
+    uint64_t *pml4 = hw->PhysicalToPointer(hw->Context, KernelMm.KernelSpace.Root, PAGE_SIZE);
+    if ((pml4[384] & MI_PTE_PRESENT) == 0) {
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, MI_DEVICE_BASE, pml4[384], 2, 0);
+    }
+    st = MiMapPages(&KernelMm.KernelSpace, MI_DEVICE_BASE, MI_VGA_PHYSICAL, 1,
+                    MM_PROT_READ | MM_PROT_WRITE);
+    if (!NT_SUCCESS(st)) {
+        KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, (ULONG_PTR)st, MI_DEVICE_BASE, MI_VGA_PHYSICAL,
+                     0);
+    }
+    HalpSetVgaBase((volatile uint16_t *)(uintptr_t)MI_DEVICE_BASE);
+    pml4[0] = 0;
+    /* Single-CPU v0.1: reload CR3 to flush non-global TLB entries for the retired identity map
+     * (pte.h does not set G). Cross-CPU TLB shootdowns remain deferred to M-SMP. */
+    ArchWriteCr3(ArchReadCr3());
 
     kprintf("MM ready frames=%lu free=%lu\n", (unsigned long)KernelFrames.FrameCount,
             (unsigned long)KernelFrames.StateCount[MmFrameFree]);
