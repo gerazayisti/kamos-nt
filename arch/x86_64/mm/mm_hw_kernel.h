@@ -8,5 +8,6 @@
 
 const MM_HW_OPS *MmKernelHwOps(void);
 void             MmKernelEnableDirectMap(void);
+void             MmKernelSetSpaceLock(const void *Lock);
 
 #endif /* KAMOS_ARCH_MM_HW_KERNEL_H */

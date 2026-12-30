@@ -24,11 +24,12 @@ The direct map uses NX pages and keeps the image below `__data_start_phys` read-
 Once it is live, the PFN array and bitmap move to direct-map pointers, not new storage.
 
 This is a single-CPU, pre-scheduler path. Kernel MM lock slots track nested acquisitions,
-not persistent thread ownership. Pool growth and releasing large blocks require PASSIVE_LEVEL;
-the provider reclaims virtual space only at the top of the allocation window. Do not use
-it from deferred work. Before scheduling, replace the boot locks, make nonpaged pool
-growth and release safe at DISPATCH_LEVEL, and move remaining low-address users (including
-VGA and the boot tests) before removing the identity map.
+not persistent thread ownership. `NonPagedPool` growth and large-block release now run up to
+`DISPATCH_LEVEL` (W2-17: `KernelSpace.Lock` is a rank 30 spinlock, never held with rank 50 or 60;
+`PagedPool` remains `PASSIVE_LEVEL`). Host lock hooks (`mm_host.c`) check rank order only, not
+spinlock-vs-mutex IRQL rules (W2-17 C4). The provider reclaims virtual space only at the top of
+the allocation window. Before scheduling, replace the boot locks, and move remaining low-address
+users (including VGA and the boot tests) before removing the identity map.
 
 ## 2. Physical memory
 
@@ -108,14 +109,18 @@ steer the next allocation).
 
 | Rank | Lock | Kind | Level | Protects |
 |---|---|---|---|---|
-| 30 | address space (one per `ADDRESS_SPACE`, one for the kernel space) | mutex | PASSIVE | the user half of that space's tables; the kernel half is protected by the kernel-space lock |
+| 30 | address space (per process user half) | mutex | PASSIVE | the user half of that space's tables |
+| 30 | kernel address space (`KernelSpace.Lock`, W2-17 C2) | spinlock | up to DISPATCH | the kernel half below the fixed PDPTs (PML4 entries 256..511) |
 | 60 | pool | spinlock | up to DISPATCH | free lists, tag table, counters |
 | 70 | frame database | spinlock | up to DISPATCH | `Pfn[]`, bitmap, counters |
 
-A map in the kernel half takes the kernel-space lock (30) and may then take 70 for table frames; the
-pool takes 60 and releases it before asking for pages, which then takes 70 alone. The host tests
-record each acquisition (`g_locks`) and prove no violation, depth zero at exit, and that the provider
-is never called with a lock held. Security checks are not `ASSERT`s: they are active in every profile.
+A map in the kernel half takes `KernelSpace.Lock` (rank 30 spinlock, safe up to `DISPATCH_LEVEL`)
+and may then take 70 for table frames; a map in a process user half takes that space's mutex
+(rank 30, `PASSIVE_LEVEL`). The pool takes 60 and releases it before asking for pages, which then
+takes 30 (kernel spinlock) and 70 in order; callers at `DISPATCH_LEVEL` must not hold rank 50 or
+60 when allocating or freeing pool blocks that may call the provider. The host tests record each
+acquisition (`g_locks`) and prove no violation, depth zero at exit, and that the provider is never
+called with a lock held. Security checks are not `ASSERT`s: they are active in every profile.
 
 ## 6. User copy and fault fixup (design, `Designed`, needs A03)
 

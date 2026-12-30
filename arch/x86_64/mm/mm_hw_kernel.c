@@ -30,8 +30,16 @@ typedef struct _MM_LOCK_SLOT {
 /* UP bootstrap only. Reuse a slot on release; only concurrent nesting is bounded. */
 static MM_LOCK_SLOT LockSlots[16];
 static ULONG        LockSlotCount;
+static const void  *KernelSpaceLockId;
 static BOOLEAN      DirectMapReady;
 static MM_HW_OPS    KernelHw;
+
+static BOOLEAN IsSpinLock(ULONG Rank, const void *Id)
+{
+    return Rank == LOCK_RANK_POOL || Rank == LOCK_RANK_FRAME_DB ||
+           (Rank == LOCK_RANK_ADDRESS_SPACE && KernelSpaceLockId != NULL &&
+            Id == KernelSpaceLockId);
+}
 
 static MM_LOCK_SLOT *FindSlot(const void *Id, ULONG Rank, BOOLEAN Create)
 {
@@ -51,7 +59,7 @@ static MM_LOCK_SLOT *FindSlot(const void *Id, ULONG Rank, BOOLEAN Create)
     LockSlots[i].Id      = Id;
     LockSlots[i].Rank    = Rank;
     LockSlots[i].OldIrql = PASSIVE_LEVEL;
-    if (Rank == LOCK_RANK_ADDRESS_SPACE) {
+    if (Rank == LOCK_RANK_ADDRESS_SPACE && !IsSpinLock(Rank, Id)) {
         KeInitializeMutex(&LockSlots[i].Mutex, Rank);
     } else {
         KeInitializeSpinLock(&LockSlots[i].Spin, Rank);
@@ -106,12 +114,12 @@ static void KernelAcquireLock(void *Context, ULONG Rank, const void *Lock)
     MM_LOCK_SLOT *slot = FindSlot(Lock, Rank, true);
 
     (void)Context;
-    if (Rank == LOCK_RANK_ADDRESS_SPACE) {
-        KeAcquireMutex(&slot->Mutex);
+    if (IsSpinLock(Rank, Lock)) {
+        KeAcquireSpinLock(&slot->Spin, &slot->OldIrql);
         return;
     }
-    if (Rank == LOCK_RANK_POOL || Rank == LOCK_RANK_FRAME_DB) {
-        KeAcquireSpinLock(&slot->Spin, &slot->OldIrql);
+    if (Rank == LOCK_RANK_ADDRESS_SPACE) {
+        KeAcquireMutex(&slot->Mutex);
         return;
     }
     KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, (ULONG_PTR)Lock, 0, 0);
@@ -126,12 +134,12 @@ static void KernelReleaseLock(void *Context, ULONG Rank, const void *Lock)
         KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, (ULONG_PTR)Lock, LockSlotCount, 0);
     /* Lowering IRQL can deliver pending work, which may reuse this slot. */
     LockSlotCount--;
-    if (Rank == LOCK_RANK_ADDRESS_SPACE) {
-        KeReleaseMutex(&slot->Mutex);
+    if (IsSpinLock(Rank, Lock)) {
+        KeReleaseSpinLock(&slot->Spin, slot->OldIrql);
         return;
     }
-    if (Rank == LOCK_RANK_POOL || Rank == LOCK_RANK_FRAME_DB) {
-        KeReleaseSpinLock(&slot->Spin, slot->OldIrql);
+    if (Rank == LOCK_RANK_ADDRESS_SPACE) {
+        KeReleaseMutex(&slot->Mutex);
         return;
     }
     KeBugCheckEx(KAMOS_STOP_ASSERTION_FAILED, Rank, (ULONG_PTR)Lock, 1, 0);
@@ -160,4 +168,9 @@ const MM_HW_OPS *MmKernelHwOps(void)
 void MmKernelEnableDirectMap(void)
 {
     DirectMapReady = true;
+}
+
+void MmKernelSetSpaceLock(const void *Lock)
+{
+    KernelSpaceLockId = Lock;
 }
