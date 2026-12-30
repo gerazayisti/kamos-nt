@@ -5,7 +5,8 @@
  *
  * The kernel half (PML4 entries 256 to 511) is built once, with a PDPT behind every entry, and
  * never changes afterwards. New spaces copy it without taking a lock. Everything below the PDPTs
- * of the kernel half is shared and protected by the kernel space lock (rank 30).
+ * of the kernel half is shared and protected by the kernel space lock (rank 40,
+ * LOCK_RANK_KERNEL_SPACE).
  */
 #include "../../arch/x86_64/mm/pte.h"
 #include "mm_internal.h"
@@ -100,7 +101,9 @@ NTSTATUS MiCreateAddressSpace(MM_CONTEXT *Mm, ADDRESS_SPACE **Space)
     s->Magic    = MI_SPACE_MAGIC;
     s->IsKernel = false;
     s->Mm       = Mm;
-    *Space      = s;
+    if (Mm->Hw->InitSpaceLock != NULL)
+        Mm->Hw->InitSpaceLock(Mm->Hw->Context, &s->Lock);
+    *Space = s;
     return STATUS_SUCCESS;
 }
 
@@ -127,6 +130,15 @@ void MiDestroyAddressSpace(ADDRESS_SPACE *Space)
         MI_STOP(MM_STOP_SPACE_DESTROY_KERNEL, (ULONG_PTR)Space, 0, 0);
     if (Space == mm->Current || mm->Hw->GetCurrentRoot(mm->Hw->Context) == Space->Root)
         MI_STOP(MM_STOP_SPACE_DESTROY_CURRENT, (ULONG_PTR)Space, Space->Root, 0);
+    if (mm->Hw->InitSpaceLock != NULL) {
+        /* RFC-0003: verify the embedded KMUTEX has no owner or parked waiters before freeing. */
+        const KMUTEX *mutex = &Space->Lock;
+        if (mutex->Header.Type != DispatcherMutex || mutex->Owner != NULL ||
+            mutex->Header.WaitList.Flink != &mutex->Header.WaitList ||
+            mutex->Header.WaitList.Blink != &mutex->Header.WaitList) {
+            MI_STOP(MM_STOP_SPACE_BAD, (ULONG_PTR)Space, (ULONG_PTR)mutex->Owner, 1);
+        }
+    }
 
     uint64_t *pml4 = mm->Hw->PhysicalToPointer(mm->Hw->Context, Space->Root, PAGE_SIZE);
     for (unsigned i = 0; i < MI_KERNEL_PML4_FIRST; i++)

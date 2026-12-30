@@ -360,6 +360,72 @@ static void test_user_range_check(void)
     }
 }
 
+static unsigned g_initLockCalls;
+static void    *g_initLockLast;
+
+static void mock_init_space_lock(void *Context, void *LockSlot)
+{
+    KMUTEX *m = LockSlot;
+
+    (void)Context;
+    g_initLockCalls++;
+    g_initLockLast           = LockSlot;
+    m->Header.Type           = DispatcherMutex;
+    m->Header.Signaled       = 1u;
+    m->Header.Reserved       = 0u;
+    m->Header.WaitList.Flink = &m->Header.WaitList;
+    m->Header.WaitList.Blink = &m->Header.WaitList;
+    m->Owner                 = NULL;
+    m->Rank                  = LOCK_RANK_ADDRESS_SPACE;
+}
+
+static void test_init_space_lock_hook(void)
+{
+    MM_HW_OPS      ops = g_hw;
+    ADDRESS_SPACE *s   = NULL;
+    int            stopped;
+    LIST_ENTRY     dummyWaiter = {0};
+
+    g_initLockCalls   = 0;
+    g_initLockLast    = NULL;
+    ops.InitSpaceLock = mock_init_space_lock;
+
+    setup();
+    MM_CONTEXT       second;
+    PHYSICAL_ADDRESS root = 0;
+    MiContextInit(&second, &ops, &M.db, 40);
+    second.TableFrames = M.mm.TableFrames;
+    KT_REQUIRE_EQ(MiInitKernelSpace(&second, root), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_initLockCalls,
+                0); /* KernelSpace.Lock is rank 40 spinlock, never initialized here */
+
+    M.mm.Hw = &ops;
+    KT_REQUIRE_EQ(MiCreateAddressSpace(&M.mm, &s), STATUS_SUCCESS);
+    KT_CHECK_EQ(g_initLockCalls, 1);
+    KT_CHECK(g_initLockLast == &s->Lock);
+    KT_CHECK_EQ(s->Lock.Header.Type, DispatcherMutex);
+    KT_CHECK_EQ(s->Lock.Rank, LOCK_RANK_ADDRESS_SPACE);
+
+    /* Owned mutex must block destruction. */
+    s->Lock.Owner = (KTHREAD *)(uintptr_t)0x1234u;
+    HOST_CATCH(stopped, MiDestroyAddressSpace(s));
+    KT_CHECK_EQ(stopped, 1);
+    KT_CHECK_EQ(g_stop.p[0], MM_STOP_BASE | MM_STOP_SPACE_BAD);
+    s->Lock.Owner = NULL;
+
+    /* Non-empty WaitList must block destruction. */
+    s->Lock.Header.WaitList.Flink = &dummyWaiter;
+    HOST_CATCH(stopped, MiDestroyAddressSpace(s));
+    KT_CHECK_EQ(stopped, 1);
+    KT_CHECK_EQ(g_stop.p[0], MM_STOP_BASE | MM_STOP_SPACE_BAD);
+    s->Lock.Header.WaitList.Flink = &s->Lock.Header.WaitList;
+
+    MiDestroyAddressSpace(s);
+    KT_CHECK_EQ(M.mm.Pool.Live, 0);
+    finish_checks();
+    HostTeardown(&M);
+}
+
 int main(void)
 {
     static const kt_case cases[] = {
@@ -369,6 +435,7 @@ int main(void)
         KT_CASE("mm.space", test_kernel_space_adopts_boot_tables),
         KT_CASE("mm.space", test_public_wrappers),
         KT_CASE("mm.space", test_user_range_check),
+        KT_CASE("mm.space", test_init_space_lock_hook),
     };
     return kt_run(cases, KAMOS_ARRAY_SIZE(cases)) ? 1 : 0;
 }
