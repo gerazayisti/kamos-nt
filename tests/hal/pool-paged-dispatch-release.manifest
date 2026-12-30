@@ -1,0 +1,4 @@
+# W2-17: in release builds Pool->Debug is false so the IRQL check is compiled out (negative control).
+exit 33
+require scenario fell_through
+forbid KAMOS STOP

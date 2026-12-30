@@ -84,5 +84,6 @@ void KtScenarioDoubleFault(void);
 void KtScenarioRaiseDown(void);
 void KtScenarioLowerUp(void);
 void KtScenarioLowerInSection(void);
+void KtScenarioPoolPagedDispatch(void);
 
 #endif /* KAMOS_KTEST_INTERNAL_H */

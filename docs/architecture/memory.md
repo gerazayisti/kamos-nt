@@ -24,11 +24,12 @@ The direct map uses NX pages and keeps the image below `__data_start_phys` read-
 Once it is live, the PFN array and bitmap move to direct-map pointers, not new storage.
 
 This is a single-CPU, pre-scheduler path. Kernel MM lock slots track nested acquisitions,
-not persistent thread ownership. Pool growth and releasing large blocks require PASSIVE_LEVEL;
-the provider reclaims virtual space only at the top of the allocation window. Do not use
-it from deferred work. Before scheduling, replace the boot locks, make nonpaged pool
-growth and release safe at DISPATCH_LEVEL, and move remaining low-address users (including
-VGA and the boot tests) before removing the identity map.
+not persistent thread ownership. `NonPagedPool` growth and large-block release now run up to
+`DISPATCH_LEVEL` (W2-17: `KernelSpace.Lock` is a rank 30 spinlock, never held with rank 50 or 60;
+`PagedPool` remains `PASSIVE_LEVEL`). Host lock hooks (`mm_host.c`) check rank order only, not
+spinlock-vs-mutex IRQL rules (W2-17 C4). The provider reclaims virtual space only at the top of
+the allocation window. Before scheduling, replace the boot locks, and move remaining low-address
+users (including VGA and the boot tests) before removing the identity map.
 
 ## 2. Physical memory
 
