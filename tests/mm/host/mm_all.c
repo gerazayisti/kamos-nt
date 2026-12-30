@@ -12,4 +12,5 @@
 #include "../../../ntoskrnl/mm/mm_pagetable.c"
 #include "../../../ntoskrnl/mm/mm_pool.c"
 #include "../../../ntoskrnl/mm/mm_space.c"
+#include "../../../ntoskrnl/mm/mm_stack.c"
 #include "mm_host.c"

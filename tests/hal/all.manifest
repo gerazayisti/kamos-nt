@@ -84,5 +84,6 @@ require mm pool_tag
 require mm translate_image
 require mm live_mapping
 require mm live_faults
+require mm kernel_stack
 line ^EXC-PF cr2=0xffffa0ffffffe000 present=1 write=1 user=0 rsvd=0 fetch=0$
 line ^EXC-PF cr2=0xffffa0ffffffe000 present=0 write=0 user=0 rsvd=0 fetch=0$
