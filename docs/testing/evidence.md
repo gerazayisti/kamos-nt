@@ -879,3 +879,105 @@ mutation-check-w2-18 (debug, max): ALL 2 KILLED
 ```
 
 Scope limits preserved: `debug` / `max` only for KE C7, HAL C8, and PS C9 QEMU mutations (`release` and `qemu64` were not dispatched in `52760744766`; note `M6` requires SMAP on `max`, and `52726436474`/`52749258329` already covered `debug`/`qemu64` for KE/HAL). Same KE C7 caveats (`global shared Held[]/Depth` debug-only; `KiCheckLockRelease` stayed active on wrong-owner stop).
+
+## Wave 3 Mutation checks CI run 52762269953 (release/max: 25/26 KILLED, 1/26 debug-only SURVIVED), 2026-12-30
+
+GitHub Actions [`Mutation checks` run `52762269953`](https://github.com/gerazayisti/kamos-nt/actions/runs/52762269953) on `main` (`workflow_dispatch`, commit `5f55fbf86b3e7d15dd38b187d9b9f9d9f2ca418d`, PR #49 merge; `createdAt` `2026-12-30T13:42:47Z`, `updatedAt` `2026-12-30T13:45:01Z`). Inputs: `profile=release`, `cpu=max` for QEMU jobs; host ASan/UBSan for MM, OB, and PS-host jobs. GitHub Actions reported `conclusion: success` (**6/6 jobs `success`**), **but job `163305766136` (`KE W2-19`) is a false green**: `tests/ke/mutation-check.sh` reported `SURVIVED  global shared Held[]/Depth (scenario 'all' still passed)` and `mutation-check (release, max): SURVIVORS DETECTED` (`exit 1`), yet the job succeeded because all 6 jobs ran under `shell: /usr/bin/bash -e {0}` (without `pipefail`) and piped their mutation script through `2>&1 | tee ...`. Actual total: **25/26 mutation executions `KILLED`, 1/26 `SURVIVED`** (`8` MM + `5` OB + `2` HAL + `2` PS-host + `5` PS-QEMU + `3/4` KE `KILLED`, `1/4` KE `SURVIVED`), plus `check-ktest0: PASS` in both PS jobs. **Evidence below is CI only (Linux, TCG / host ASan/UBSan) — NOT WSL2, NOT hardware**, not KVM, and not an independent local A10 replay.
+
+| Job | ID / Artifact | Observed summary | Label |
+|---|---|---|---|
+| `MM mutation checks (host ASan/UBSan)` | `163305765559` / `mm-mutation-log` (`18245287931`) | **8/8 MM mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `OB W3-A06 C8 mutation checks (host ASan/UBSan)` | `163305765939` / `ob-mutation-log` (`18244543787`) | **5/5 OB W3-A06 C8 mutations KILLED** (`success`) | CI only (Linux, host GCC ASan/UBSan) |
+| `HAL W2-18 C8 mutation checks (max, release)` | `163305765849` / `hal-w2-18-mutation-log-max-release` (`18245982482`) | **2/2 HAL W2-18 C8 mutations KILLED** (`success`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+| `PS W3-A07 C9 host mutations (ASan/UBSan)` | `163305766012` / `ps-host-mutation-log` (`18245279584`) | **2/2 PS host mutations KILLED** (`M1`, `M3-host`) + **`check-ktest0: PASS`** (host-freestanding GCC) | CI only (Linux, host GCC ASan/UBSan) |
+| `PS W3-A07 C9 QEMU mutations (max, release)` | `163305765864` / `ps-qemu-mutation-log-max-release` (`18246471069`) | **5/5 PS QEMU mutations KILLED** (`M2`, `M3-kernel`, `M4`, `M5`, `M6`) + **`check-ktest0: PASS`** (cross `x86_64-elf-gcc`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+| `KE W2-19 C7 mutation checks (max, release)` | `163305766136` / `ke-mutation-log-max-release` (`18246330675`) | **3/4 KILLED, 1/4 SURVIVED** (`global shared Held[]/Depth`, debug-only `KAMOS_DEBUG=1` lock tracking; job falsely reported `success` due to `| tee` without `pipefail`) | CI only (Linux, pinned cross compiler + QEMU TCG `max`) |
+
+Verbatim `ke-mutation-check-release-max.log` (`52762269953`, downloaded via `gh run download 52762269953 -R gerazayisti/kamos-nt`):
+
+```text
+=== MUTATION: remove DPC drain cap (profile=release, cpu=max, scenario=all) ===
+KILLED    remove DPC drain cap  by: all
+PROBLEM: exit 33 but 1 FAIL line(s)
+PROBLEM: test dpc self_requeue_bounded is FAIL, expected PASS
+VERDICT FAIL (build/release/kamos.iso): 3 problem(s)
+scenario all: FAIL (see build/release/scenario-all-max.log.out)
+run-scenarios (release, max): FAIL
+=== MUTATION: global shared Held[]/Depth (profile=release, cpu=max, scenario=all) ===
+SURVIVED  global shared Held[]/Depth (scenario 'all' still passed)
+=== MUTATION: skip deferred stack reap (profile=release, cpu=max, scenario=lifecycle-10k) ===
+KILLED    skip deferred stack reap  by: lifecycle-10k
+PROBLEM: test sched lifecycle_10k is FAIL, expected PASS
+PROBLEM: no serial line matches /^KTEST sched lifecycle_10k PASS .*cycles=10000 reaped=10000 leaked_frames=0 leaked_blocks=0$/
+VERDICT FAIL (build/release/kamos.iso): 4 problem(s)
+scenario lifecycle-10k: FAIL (see build/release/scenario-lifecycle-10k-max.log.out)
+run-scenarios (release, max): FAIL
+=== MUTATION: disable wrong-owner mutex stop (profile=release, cpu=max, scenario=mutex-wrong-owner) ===
+KILLED    disable wrong-owner mutex stop  by: mutex-wrong-owner
+PROBLEM: exit 37 (bug check) but a KTEST-END line is present
+PROBLEM: no serial line matches /^KAMOS STOP 0x00000001 ASSERTION_FAILED P1=0x[0-9a-f]+ P2=0x[0-9a-f]+ P3=0x[0-9a-f]+ P4=0x0$/
+VERDICT FAIL (build/release/kamos.iso): 3 problem(s)
+scenario mutex-wrong-owner: FAIL (see build/release/scenario-mutex-wrong-owner-max.log.out)
+run-scenarios (release, max): FAIL
+mutation-check (release, max): SURVIVORS DETECTED
+```
+
+Verbatim summaries from the other 5 downloaded logs (`52762269953`):
+
+```text
+# mm-mutation-check.log:
+KILLED    no W^X check  by: pagetable
+KILLED    no user-frame state check  by: pagetable
+KILLED    no rollback of leaves  by: pagetable
+KILLED    no pruning after rollback  by: pagetable random
+KILLED    no TLB invalidation  by: pagetable
+KILLED    address-space lock taken at rank 70  by: pagetable space random
+KILLED    double free not detected  by: frames space
+KILLED    pool trailer not checked  by: pool
+
+# ob-mutation-check.log:
+BASELINE  PASS  (KTEST-END pass=7 fail=0 skip=0)
+KILLED    remove generation check  by: ob/ob_handles ob/ob_deferred_delete ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    remove DesiredAccess check  by: ob/ob_access_dup ob/ob_inherit ob/ob_namespace
+KILLED    skip ascending address order in ObiDuplicateHandle  by: ob/ob_access_dup
+KILLED    invoke DeleteProcedure at DISPATCH_LEVEL  by: sanitizer/crash (rc=98: tests/ob/host/test_ob.c:627:15: runtime error: load of null pointer of type 'struct KWORK_ITEM')
+KILLED    remove ValidAccessMask check in ObiInsertHandle  by: ob/ob_access_dup
+mutation-check (host gcc): 5/5 KILLED
+
+# hal-w2-18-mutation-check-release-max.log:
+KILLED    skip pml4[0] clear  by: all idmap-removed
+PROBLEM: forbidden line /^EXC-PF cr2=0x00000000000b8000 present=0 write=1/: 'EXC-PF cr2=0x00000000000b8000 present=0 write=1 user=0 rsvd=0 fetch=0'
+KILLED    omit HalpSetVgaBase  by: idmap-removed
+mutation-check-w2-18 (release, max): ALL 2 KILLED
+
+# ps-host-mutation-check.log:
+BASELINE  PASS  (KTEST-END pass=8 fail=0 skip=0)
+KILLED    M1: omit rax >> 32 check  by: ps/test_scdecode_table_and_rax
+KILLED    M3-host: bypass PsSyscallValidateReturnRip  by: ps/test_scdecode_rip_rflags_and_stub
+mutation-check (host gcc): 2/2 KILLED
+=== KAMOS_KTEST=0 gate check (host-freestanding gcc (cross compiler absent)) ===
+PASS  nm KAMOS_KTEST=0: zero test symbols in ps_syscall.o and ps_scdecode.o
+PASS  nm KAMOS_KTEST=1 positive control: found PspHandleTestSyscall PspSetSyscallTestState PspQuerySyscallStats PspForceIret PspSyscallStats
+PASS  host test_ps (-DKAMOS_KTEST=0, gcc): KTEST-END pass=8 fail=0 skip=0
+check-ktest0: PASS
+
+# ps-qemu-mutation-check-release-max.log:
+=== KAMOS_KTEST=0 gate check (cross /home/runner/opt/cross/bin/x86_64-elf-gcc) ===
+PASS  nm KAMOS_KTEST=0: zero test symbols in ps_syscall.o and ps_scdecode.o
+PASS  nm KAMOS_KTEST=1 positive control: found PspHandleTestSyscall PspSetSyscallTestState PspQuerySyscallStats PspForceIret PspSyscallStats
+PASS  host test_ps (-DKAMOS_KTEST=0, gcc): KTEST-END pass=8 fail=0 skip=0
+check-ktest0: PASS
+KILLED    M2: skip MmCopyFromUser on stack args  by: all (cpu=max)
+KILLED    M3-kernel: bypass PsSyscallValidateReturnRip call  by: all (cpu=max)
+KILLED    M4: skip ArchSetTssRsp0 in KiSwitchLocked  by: all (cpu=max)
+KILLED    M5: skip MmSwitchAddressSpace in KiSwitchLocked  by: all (cpu=max)
+KILLED    M6: remove stac/clac in MiUserCopyRaw (SMAP)  by: all (cpu=max)
+mutation-check (release, max): 5/5 KILLED
+```
+
+Root cause, masking bug, and audit of prior run `52760744766`:
+
+- **Why `global shared Held[]/Depth` survived under `release`:** In `ntoskrnl/ke/ke_lock.c` (lines 14–61), `KiInitThreadLockState`, `KiCheckLockAcquire`, `KiCheckLockRelease`, and `KiCurrentLockDepth` (all occurrences of `KTHREAD *self = KeGetCurrentThread();`) are guarded by `#if KAMOS_DEBUG`. Under `profile=release` (`KAMOS_DEBUG=0`), the mutation edits compiled-out lines and is a binary no-op, so scenario `all` passes.
+- **Why job `163305766136` reported `success`:** Every job in `52762269953` ran with `shell: /usr/bin/bash -e {0}` (verified in `gh run view 52762269953 --job <id> --log` for all 6 jobs) and piped the mutation script into `2>&1 | tee ...`. Without `pipefail`, `tee`'s exit status `0` masked `tests/ke/mutation-check.sh`'s exit status `1`.
+- **Prior run `52760744766` (`debug`/`max`) unaffected in outcome:** Although KE job `163300563518` in `52760744766` also ran with `shell: /usr/bin/bash -e {0}`, downloading all 6 artifacts from `52760744766` and scanning for `SURVIVED|SURVIVORS|BUILD-ERROR|MUTATION-NOT-APPLIED` returned zero hits: logs explicitly show `mutation-check (debug, max): ALL 4 KILLED` (KE), `mutation-check-w2-18 (debug, max): ALL 2 KILLED` (HAL), `mutation-check (host gcc): 5/5 KILLED` (OB), `mutation-check (host gcc): 2/2 KILLED` + `check-ktest0: PASS` (PS host), `mutation-check (debug, max): 5/5 KILLED` + `check-ktest0: PASS` (PS QEMU), and 8/8 `KILLED` lines in `mm-mutation-check.log` (`tests/mm/mutation-check.sh` emits no summary line).
+- **Fix (this branch):** `.github/workflows/mutation-checks.yml` adds workflow-level `defaults.run.shell: bash` and explicit `set -o pipefail` at the top of each mutation `run:` step piping to `tee` across all 6 jobs. `.github/workflows/ci.yml` was audited and has no shell pipes (`|`). `tests/ke/mutation-check.sh` is **not** weakened: the `release` survivor remains visible as a failing result until A01/A10 explicitly change policy for debug-only mutations. `mutation-checks.yml` was not re-dispatched yet.
