@@ -26,9 +26,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - run: tools/ci/spdx-check.sh
       - run: tools/ci/check-pins.sh --selftest
       - run: tools/ci/check-pins.sh
+      - run: tools/ci/check-no-ai-attribution.sh --selftest
+      - name: Check commits for forbidden AI attribution
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            tools/ci/check-no-ai-attribution.sh --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            tools/ci/check-no-ai-attribution.sh --range "${{ github.sha }}"
+          fi
 
   toolchain:
     name: Cross toolchain

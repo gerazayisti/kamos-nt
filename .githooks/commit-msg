@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 The Kamos-NT Authors
+#
+# Local commit-msg hook blocking AI author/committer identities and AI
+# attribution trailers. Enable once per clone with:
+#   git config core.hooksPath .githooks
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+exec "$repo_root/tools/ci/check-no-ai-attribution.sh" --hook --message-file "$1"

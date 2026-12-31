@@ -23,3 +23,7 @@
 5. Update your board rows and subsystem status with evidence, blockers and the
    next action. Commit in English, push the working branch and hand it off for
    review. Do not merge your own work.
+6. Never commit with an AI identity as author or committer and never add AI
+   attribution trailers (`Co-authored-by:`, `Assisted-by:`, `Generated-by:`,
+   `Made-with:`) naming an AI tool or bot. Enable `git config core.hooksPath .githooks`;
+   CI checks this with `tools/ci/check-no-ai-attribution.sh`.

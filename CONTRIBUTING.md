@@ -33,3 +33,13 @@ an incompatible license. When in doubt about a source, stop and open an RFC.
 - You never merge your own branch, and you only edit directories your role owns
   (`docs/coordination/OWNERS.md`). For anything else, write to the owner's inbox in
   `docs/coordination/inbox/`.
+
+## Commit attribution
+
+- Do not commit with an AI tool as author or committer (for example Cursor Agent, Claude,
+  Copilot, or bots other than Dependabot), and do not add AI attribution trailers such as
+  `Co-authored-by:`, `Assisted-by:`, `Generated-by:`, or `Made-with:` naming an AI tool.
+- Enable the local hook once per clone:
+  `git config core.hooksPath .githooks`
+- Disable automatic `Co-authored-by` trailers in your editor or CLI assistant settings.
+- CI enforces this policy with `tools/ci/check-no-ai-attribution.sh`.
